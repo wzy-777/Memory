@@ -6,7 +6,6 @@ import {
   REPOSITORY_ROOT, UNTHROTTLED_TIMER_FLAGS, chromeExecutablePath, compileBrowserFixture, connectToPage,
   failOnCiWithoutChrome, htmlResponse, launchChrome, myWorkFontResponse, scriptResponse, withTimeout, type DevToolsPage, type OwnedChrome,
 } from '../../helpers/chrome-devtools';
-import { REFRESH_LINE_STATES, type RefreshLineState } from '../../../src/ui/my-work/src/live/refresh-line';
 import { STORY_LEARNED_NAMED } from '../../../src/ui/my-work/src/live/build-story';
 import { SAMPLE_REQUESTS, requestTitle } from '../../../src/ui/my-work/src/data';
 
@@ -43,16 +42,6 @@ let page: DevToolsPage | undefined;
 const fixtureErrors: string[] = [];
 let markReady: () => void = () => {};
 
-/** The refresh record behind each of the review's states (RefreshLineState is the one list; the fixture draws one each). */
-const CAUSE = 'Claude Code: reviews: g_8f5a02b65d34: database is locked';
-const NO_AGENT = 'No logged-in Claude Code, Codex or Gemini on this computer yet.';
-const REFRESH_CASES: Record<RefreshLineState, object> = {
-  'up-to-date': { state: 'ok', finishedAt: 'Nov 16 at 12:19 pm', finishedAtIso: '2026-11-16T20:19:00.000Z', error: null },
-  updating: { state: 'running', finishedAt: null, error: null },
-  failed: { state: 'failed', finishedAt: 'Nov 16 at 12:19 pm', finishedAtIso: '2026-11-16T20:19:00.000Z', error: CAUSE },
-  'waiting-for-agent': { state: 'waiting-for-agent', finishedAt: null, error: NO_AGENT },
-};
-
 beforeAll(async () => {
   if (!chromeExecutablePath) return;
   // Compile the application's real stylesheet and candidates; hand-written fixture CSS could hide a regression.
@@ -69,12 +58,11 @@ beforeAll(async () => {
     import { createRoot } from './src/ui/my-work/node_modules/react-dom/client';
     import { MotionConfig } from './src/ui/my-work/node_modules/motion/react';
     import { TooltipProvider } from './src/ui/my-work/src/components/ui/tooltip';
-    import { FocusReview } from './src/ui/my-work/src/pages/machine-sync';
+    import { MyWork } from './src/ui/my-work/src/pages/my-work';
     import { MyWork } from './src/ui/my-work/src/pages/my-work';
     import { FocusAreaPage } from './src/ui/my-work/src/pages/focus-area';
     import { BuildStory } from './src/ui/my-work/src/pages/build-story';
-    import { RefreshNotStartedError, SAMPLE_REQUESTS } from './src/ui/my-work/src/data';
-    import { REFRESH_LINE_STATES } from './src/ui/my-work/src/live/refresh-line';
+    import { SAMPLE_REQUESTS } from './src/ui/my-work/src/data';
     import { sampleSource } from './src/ui/my-work/src/live/sample-source';
     import { useStore } from './src/ui/my-work/src/store';
     window.React = React;
@@ -83,40 +71,11 @@ beforeAll(async () => {
     window.addEventListener('error', (event) => report(event.error?.stack ?? event.message));
     window.addEventListener('unhandledrejection', (event) => report(event.reason?.stack ?? event.reason));
     const view = new URLSearchParams(location.search).get('view');
-    // The sample, with its refresh counted instead of run, and answered as the test says (window.nextAnswer): Try again
-    // starts one refresh and nothing else. A page this computer's worker serves ('local') is the one that can start
-    // one; the views that need it say so.
-    const local = view === 'refresh' || view === 'refresh-default';
-    const source = Object.create(sampleSource, local ? { sourceKind: { value: 'local' } } : {});
-    window.refreshStarts = 0;
-    window.nextAnswer = { state: 'running' };
-    source.refreshWork = () => {
-      window.refreshStarts++;
-      const answer = window.nextAnswer;
-      return answer.refuse ? Promise.reject(new RefreshNotStartedError(answer.status, answer.refuse)) : Promise.resolve(answer);
-    };
+    const source = sampleSource;
     useStore.getState().startWorkSource(source);
-    const run = { label: 'request-progress', lastRunAt: 'Nov 16 at 1:32 am', deviceName: 'this computer' };
-    const cases = ${JSON.stringify(REFRESH_CASES)};
     const root = createRoot(document.getElementById('root'));
     const Providers = ({ children }) => <MotionConfig reducedMotion="user"><TooltipProvider delayDuration={150}>{children}</TooltipProvider></MotionConfig>;
-    if (view === 'refresh') {
-      root.render(<Providers><main style={{ padding: 16, display: 'grid', gap: 24, maxWidth: 900 }}>
-        {REFRESH_LINE_STATES.map((name) => <section key={name} data-case={name}><FocusReview refresh={cases[name]} run={run} learning={null} goalsRun={null} goalsReadError={null} /></section>)}
-      </main></Providers>);
-    } else if (view === 'refresh-default') {
-      // The record changes when the test says (window.setRefresh), as the worker's refresh.json does.
-      function DefaultLine() {
-        const [refresh, setRefresh] = React.useState(cases.failed);
-        window.setRefresh = setRefresh;
-        return <FocusReview refresh={refresh} run={run} learning={null} goalsRun={null} goalsReadError={null} />;
-      }
-      const raw = { state: 'waiting-for-agent', finishedAt: null, error: 'None of the allowed agents (Codex) is logged in on this computer.' };
-      root.render(<Providers><main style={{ padding: 16, display: 'grid', gap: 24, maxWidth: 900 }}>
-        <section data-case="default"><DefaultLine /></section>
-        <section data-case="waiting-other"><FocusReview refresh={raw} run={run} learning={null} goalsRun={null} goalsReadError={null} /></section>
-      </main></Providers>);
-    } else if (view === 'story') {
+    if (view === 'story') {
       // The Build story page on the sample's model; a test gives it the story it needs (window.useDatedStory, useLongStory).
       root.render(<Providers><main style={{ padding: 16, maxWidth: 900, margin: '0 auto' }}><BuildStory /></main></Providers>);
     } else if (view === 'suggested') {
@@ -130,11 +89,9 @@ beforeAll(async () => {
       root.render(<Providers><main style={{ padding: 16, maxWidth: 1296, margin: '0 auto' }}><MyWork /></main></Providers>);
     }
     (function waitForPage() {
-      const drawn = view === 'refresh' ? document.querySelectorAll('[data-focus-review]').length === REFRESH_LINE_STATES.length
-        : view === 'refresh-default' ? document.querySelectorAll('[data-focus-review]').length === 2
-              : view === 'story' ? document.querySelector('[data-story-latest]')
-                : view === 'suggested' ? document.querySelector('[data-slot="button"]') && document.querySelector('[data-focus-header] h1')
-                  : document.querySelector('[data-home-first-line]');
+      const drawn = view === 'story' ? document.querySelector('[data-story-latest]')
+        : view === 'suggested' ? document.querySelector('[data-slot="button"]') && document.querySelector('[data-focus-header] h1')
+          : document.querySelector('[data-home-first-line]');
       if (drawn) document.fonts.ready.then(() => fetch('/fixture-ready'));
       else requestAnimationFrame(waitForPage);
     })();
@@ -248,136 +205,6 @@ async function waitFor(expression: string, what: string, timeoutMs = 5_000, show
   }
   throw new Error(`Timed out waiting for ${what}${shown ? `; the page showed ${JSON.stringify(await page!.evaluate(shown))}` : ''}`);
 }
-
-/** What one focus review shows, read in the page. */
-const readLine = (name: string) => page!.evaluate(`(() => {
-  const line = window.lineOf(${JSON.stringify(name)});
-  const root = line.querySelector('[data-focus-review]');
-  const button = [...line.querySelectorAll('button')].find((element) => /Review now|Try review again/.test(element.textContent));
-  return {
-    state: root?.getAttribute('data-focus-review'),
-    text: window.visibleText(line),
-    status: line.querySelector('[data-focus-review] [role="status"]')?.innerText ?? null,
-    alerts: [...line.querySelectorAll('[role="alert"]')].map((alert) => alert.innerText),
-    button: button ? { text: button.textContent, ariaDisabled: button.getAttribute('aria-disabled') } : null,
-    details: [...line.querySelectorAll('button[aria-expanded]')].filter((trigger) => trigger.textContent.trim() === 'Technical details')
-      .map((trigger) => ({ expanded: trigger.getAttribute('aria-expanded'), height: trigger.getBoundingClientRect().height })),
-    spinning: [...line.querySelectorAll('svg')].filter((svg) => getComputedStyle(svg).animationName !== 'none').length,
-  };
-})()`);
-const pressTryAgain = (name: string) => page!.evaluate(`[...window.lineOf(${JSON.stringify(name)}).querySelectorAll('button')].find((element) => element.textContent === 'Try review again').click()`);
-
-(chromeExecutablePath ? it : it.skip)('the focus review says each of its four states; a failure says when, how old the review is, and folds its cause under Technical details', async () => {
-  await openFixture('source=sample&view=refresh', { width: 1100, height: 900 });
-  try {
-    expect(await page!.evaluate('document.querySelectorAll("[data-focus-review]").length')).toBe(REFRESH_LINE_STATES.length);
-    const upToDate = await readLine('up-to-date');
-    expect(upToDate.state).toBe('up-to-date');
-    expect(upToDate.status).toContain('Last reviewed at');
-    expect(upToDate.alerts).toEqual([]);
-    expect(upToDate.button).toEqual({ text: 'Review now', ariaDisabled: null });
-
-    const updating = await readLine('updating');
-    expect(updating.state).toBe('updating');
-    expect(updating.status).toContain('Reviewing your goals and progress now');
-    // The worker runs it: the button waits and the line above says why; one spinner turns, not two (rule 8).
-    expect(updating.button?.ariaDisabled).toBe('true');
-    expect(updating.spinning).toBe(1);
-
-    // The worker's own sentence for why it waits is the visible line (#5535), nothing folded.
-    const waiting = await readLine('waiting-for-agent');
-    expect(waiting.state).toBe('waiting-for-agent');
-    expect(waiting.status).toBe(`Waiting to review: ${NO_AGENT}`);
-    expect(waiting.text).toContain('Configure My Work to use an API provider');
-    expect(waiting.alerts).toEqual([]);
-    expect(waiting.details).toEqual([]);
-
-    const failed = await readLine('failed');
-    expect(failed.state).toBe('failed');
-    // When it failed and how old the review on screen is, in plain words; no internal id, no database message.
-    expect(failed.status).toMatch(/^The .+ review failed\.$/);
-    expect(failed.text).toContain('Your last reviewed view is from');
-    expect(failed.text).not.toContain('g_8f5a02b65d34');
-    expect(failed.text).not.toContain('database is locked');
-    expect(failed.button?.text).toBe('Try review again');
-    expect(failed.details.map((detail: { expanded: string }) => detail.expanded)).toEqual(['false']);
-    // Technical details opens on the raw cause, in monospace.
-    await page!.evaluate(`[...window.lineOf('failed').querySelectorAll('button[aria-expanded]')].find((button) => button.textContent.trim() === 'Technical details').click()`);
-    await waitFor(`window.visibleText(window.lineOf('failed')).includes('database is locked')`, 'the raw cause under Technical details');
-    const cause = await page!.evaluate(`(() => { const shown = [...window.lineOf('failed').querySelectorAll('p')].find((element) => element.textContent.includes('database is locked')); return getComputedStyle(shown).fontFamily })()`);
-    expect(cause).toMatch(/mono|Menlo|Courier/i);
-    // Try review again starts one review through the page's source (a counting fake here, never a worker).
-    expect(await page!.evaluate('window.refreshStarts')).toBe(0);
-    await pressTryAgain('failed');
-    await waitFor('window.refreshStarts === 1', 'Try review again to start a review');
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeFixture(); }
-  // The whole test takes about 2s here (2026-11-16); 60s for a slow CI runner.
-}, 60_000);
-
-(chromeExecutablePath ? it : it.skip)('every press of Try review again shows its outcome: nothing new, a run, a newer failure, a refused start', async () => {
-  await openFixture('view=refresh-default', { width: 1100, height: 900 });
-  try {
-    // This page's worker can start a review, so the failure carries Try review again.
-    expect((await readLine('default')).button).toEqual({ text: 'Try review again', ariaDisabled: null });
-    // Nothing was due: the worker keeps its failed record, and the panel says so instead of looking dead.
-    await page!.evaluate(`window.nextAnswer = { state: 'idle' }`);
-    await pressTryAgain('default');
-    await waitFor(`window.visibleText(window.lineOf('default')).includes('Nothing new to review')`, 'the nothing-new outcome');
-    expect((await readLine('default')).state).toBe('failed');
-    // A run started: the panel reads updating at once, before the worker's record says so.
-    await page!.evaluate(`window.nextAnswer = { state: 'running' }`);
-    await pressTryAgain('default');
-    await waitFor(`window.lineOf('default').querySelector('[data-focus-review="updating"]')`, 'the panel to read updating');
-    expect((await readLine('default')).status).toContain('Reviewing your goals and progress now');
-    // The worker's record catches up with a new failure: the panel shows it, at its own time.
-    await page!.evaluate(`window.setRefresh({ state: 'failed', finishedAt: 'Nov 16 at 2:36 pm', finishedAtIso: '2026-11-16T22:36:00.000Z', error: 'a newer cause' })`);
-    await waitFor(`window.lineOf('default').querySelector('[data-focus-review="failed"]')`, 'the newer failure');
-    const newer = await readLine('default');
-    expect(newer.status).toContain(await page!.evaluate(`new Date('2026-11-16T22:36:00.000Z').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\\s?(AM|PM)$/, (_, half) => ' ' + half.toLowerCase())`));
-    // A start the worker refused with a raw error: a plain line, the raw text folded under Details (G17).
-    const raw = "EACCES: permission denied, open '/Users/someone/.claude-mem/work-view/refresh.json'";
-    await page!.evaluate(`window.nextAnswer = { refuse: ${JSON.stringify(raw)}, status: 500 }`);
-    await pressTryAgain('default');
-    await waitFor(`window.lineOf('default').querySelectorAll('[role="alert"]').length === 1`, 'the refusal alert');
-    const refused = await readLine('default');
-    expect(refused.alerts[0]).toContain('The review could not start. The worker refused it.');
-    expect(refused.text).not.toContain('EACCES');
-    // A refusal sentence the route sends on purpose shows as it is.
-    await page!.evaluate(`window.nextAnswer = { refuse: 'Refresh is unavailable until setup finishes.', status: 409 }`);
-    await pressTryAgain('default');
-    await waitFor(`window.visibleText(window.lineOf('default')).includes('The review could not start: Refresh is unavailable until setup finishes.')`, 'the known refusal');
-    // A waiting reason that is not one of the worker's fixed sentences goes under Technical details below the plain line.
-    const other = await readLine('waiting-other');
-    expect(other.status).toContain('Waiting for an agent to run the review');
-    expect(other.text).not.toContain('Codex');
-    expect(other.details.map((detail: { expanded: string }) => detail.expanded)).toEqual(['false']);
-    expect(await page!.evaluate('window.refreshStarts')).toBe(4);
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeFixture(); }
-  // About 3s here (2026-11-16); 60s for a slow CI runner.
-}, 60_000);
-
-(chromeExecutablePath ? it : it.skip)('on a touch phone Technical details is 44px tall, as the Button\'s touch rule makes it', async () => {
-  await openFixture('view=refresh-default', PHONE);
-  try {
-    const heights = await page!.evaluate(`[...document.querySelectorAll('button[aria-expanded]')].filter((trigger) => trigger.textContent.trim() === 'Technical details').map((trigger) => trigger.getBoundingClientRect().height)`);
-    // The failed review's and the waiting review's (a reason not shown as it is).
-    expect(heights).toHaveLength(2);
-    for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeFixture(); }
-  // About 1s here (2026-11-16); 60s for a slow CI runner.
-}, 60_000);
-
-/**
- * The sample's titles by request id, as the page words them (data.ts SAMPLE_REQUESTS, requestTitle): r5 your move
- * (Other), r3 done and waiting for a check (Cloud sync), r1 and r2 working, r4 and r8 shipped, r6, r7 and r9 idle. r2 has
- * no title of its own: it shows the title of the request it resolves to.
- */
-const SAMPLE_TITLES: Record<string, string> = Object.fromEntries(SAMPLE_REQUESTS.map((request) => [request.id, requestTitle(request, (english) => english)]));
-/** The sample Viewer area's open requests, as its card on Home counts them. */
-const VIEWER_OPEN = SAMPLE_REQUESTS.filter((request) => request.focusAreaId === 'fa-viewer' && !request.closed).length;
 
 (chromeExecutablePath ? it : it.skip)('home, several waiting: the first line counts them; the first leads with its recorded sentence and the one primary button; the others and the working requests sit beside it with their Requests tabs; then the first three focus areas', async () => {
   await openFixture('source=sample', { width: 1440, height: 900 });

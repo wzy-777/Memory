@@ -10,6 +10,7 @@ import { SessionStore } from '../../../../src/services/sqlite/SessionStore.js';
 import { defaultAutoRefresh, WorkViewRoutes } from '../../../../src/services/worker/http/routes/WorkViewRoutes.js';
 import { SetupScan } from '../../../../src/services/prompt-import/setup-scan.js';
 import { SETUP_DSH_PROFILE_MAX_CHARACTERS, SETUP_INSTALL_NOTE_MAX_CHARACTERS, type SetupInstallCatalog } from '../../../../src/shared/setup-install.js';
+import { removeTempDir } from '../../../helpers/temp-dir.js';
 
 const FIXTURE_HOME = join(import.meta.dir, '..', '..', '..', 'fixtures', 'prompt-import', 'home');
 // Project-local scratch (gitignored), never the system temp folder.
@@ -40,7 +41,8 @@ async function start(autoRefresh: unknown = null, resumeSetup: () => Promise<voi
 }
 
 async function stop() {
-  routes.close();
+  routes?.close();
+  if (!server || !server.listening) return;
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
 }
 afterEach(async () => {
@@ -103,19 +105,6 @@ describe('setup state endpoints', () => {
     expect((await post('/api/setup/complete', { tools: ['codex-cli'] })).status).toBe(200);
   });
 
-  it('requires the selected provider and paid checkout to finish On The Go setup', async () => {
-    await start();
-    await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
-    for (const stage of ['waiting-for-choice', 'failed', 'home-ready', 'go-awaiting-checkout']) {
-      await post('/api/setup/installer', { stage });
-      // waiting-for-choice resets the choice, so submit it again when needed.
-      if (!(await state()).choice) await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
-      expect((await post('/api/setup/complete', {})).status).toBe(409);
-    }
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid' });
-    expect((await post('/api/setup/complete', {})).status).toBe(200);
-  });
-
   it('never serves the signup email or note, and keeps them on disk for a retry until the install is ready', async () => {
     await start();
     const frames: string[] = [];
@@ -147,105 +136,6 @@ describe('setup state endpoints', () => {
     expect(onDisk().email).toBeUndefined();
     expect(onDisk().note).toBeUndefined();
     for (const body of [await served(), ...frames]) expect(body).not.toContain(signup.email);
-  });
-
-  it('records a stopped installer instead of a checkout request no installer can read, so the page offers Retry setup', async () => {
-    await start();
-    const frames: Array<{ installer: { stage: string; error: string | null } | null; checkout: { state: string } | null }> = [];
-    (routes as unknown as { broadcast: (event: string, value: unknown) => void }).broadcast = (event, value) => {
-      if (event === 'setup-state') frames.push(value as never);
-    };
-    await post('/api/setup/installer', { stage: 'waiting-for-choice' });
-    await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' });
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-    // The person closed the terminal: its session marker names a process that no longer runs (or is gone entirely).
-    for (const closedTerminal of [() => writeFileSync(sessionPath, JSON.stringify({ pid: 2 ** 22 + 12345 })), () => rmSync(sessionPath, { force: true })]) {
-      await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-      closedTerminal();
-      frames.length = 0;
-      const response = await post('/api/setup/checkout', {});
-      expect(response.status).toBe(200);
-      const answered = await response.json();
-      expect(answered.installer).toMatchObject({ stage: 'failed', error: expect.stringContaining('no longer running') });
-      // Nothing was asked of an installer that is not there.
-      expect(answered.checkout).toBeNull();
-      expect(JSON.parse(readFileSync(statePath, 'utf8')).checkout).toBeNull();
-      // The open page hears it at once, without a reload.
-      expect(frames.at(-1)?.installer?.stage).toBe('failed');
-    }
-    // A live installer is unchanged: the press is saved for it to read.
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-    writeFileSync(sessionPath, JSON.stringify({ pid: process.pid }));
-    const live = await (await post('/api/setup/checkout', {})).json();
-    expect(live.installer.stage).toBe('go-awaiting-checkout');
-    expect(live.checkout).toMatchObject({ state: 'requested', requests: 1 });
-  });
-
-  it('stores the waiting checkout\'s device code, serves it only to the setup page\'s own origin, and clears it when the checkout ends', async () => {
-    await start();
-    // The installer that reports these stages holds a live session; the page's checkout press reads it.
-    writeFileSync(sessionPath, JSON.stringify({ pid: process.pid }));
-    const frames: string[] = [];
-    (routes as unknown as { broadcast: (event: string, value: unknown) => void }).broadcast = (event, value) => {
-      if (event === 'setup-state') frames.push(JSON.stringify(value));
-    };
-    const deviceCode = { userCode: 'K7QM-4XPT', expiresAt: '2026-11-26T12:30:00.000Z' };
-    const waiting = (body: Record<string, unknown> = {}) => post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'waiting', ...body });
-    const read = (headers: Record<string, string> = {}) => fetch(`${origin}/api/setup/checkout/device-code`, { headers });
-    const onDisk = () => JSON.parse(readFileSync(statePath, 'utf8')).checkout;
-    await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' });
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-
-    // Only cmem.ai's shape: XXXX-XXXX from its alphabet (no I, L, O, U, 0 or 1), upper case, nothing more.
-    for (const userCode of ['k7qm-4xpt', 'K7QM4XPT', 'K7QM-4XPI', 'K7QM-4XP0', 'K7QM-4XPU', 'K7QM-4XPTT', ' K7QM-4XPT', '']) {
-      expect((await waiting({ deviceCode: { ...deviceCode, userCode } })).status).toBe(400);
-    }
-    expect((await waiting({ deviceCode: { ...deviceCode, expiresAt: 'in 30 minutes' } })).status).toBe(400);
-    expect((await waiting({ deviceCode: { ...deviceCode, checkoutUrl: 'https://cmem.ai/api/pro/trial/claim' } })).status).toBe(400);
-    // A code belongs to a waiting checkout only.
-    expect((await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid', deviceCode })).status).toBe(400);
-    expect((await post('/api/setup/installer', { stage: 'go-awaiting-checkout', deviceCode })).status).toBe(400);
-    expect((await read()).status).toBe(404);
-
-    expect((await waiting({ deviceCode })).status).toBe(200);
-    expect(onDisk().deviceCode).toEqual(deviceCode);
-    const served = await state();
-    expect(served.checkout).toMatchObject({ state: 'waiting', deviceCodeWaiting: true });
-    // The served state and every event frame say only that a code waits: any localhost page can read those.
-    for (const body of [JSON.stringify(served), ...frames]) expect(body).not.toContain(deviceCode.userCode);
-    expect(await (await read()).json()).toEqual(deviceCode);
-    expect((await read({ Origin: origin })).status).toBe(200);
-    for (const headers of [{ Origin: 'http://127.0.0.1:1' }, { Origin: 'https://evil.example' }, { 'Sec-Fetch-Site': 'cross-site' }, { 'X-Forwarded-For': '203.0.113.9' }]) {
-      expect((await read(headers)).status).toBe(403);
-    }
-    expect(await (await read({ Origin: 'https://evil.example' })).json()).toEqual({ error: 'The device code is available only from the local setup page.' });
-
-    // A waiting report without a code (a new run, before it knows its pairing) shows none.
-    expect((await waiting()).status).toBe(200);
-    expect((await state()).checkout.deviceCodeWaiting).toBeUndefined();
-    expect((await read()).status).toBe(404);
-    await waiting({ deviceCode: { userCode: 'CCCC-DDDD', expiresAt: null } });
-    expect(await (await read()).json()).toEqual({ userCode: 'CCCC-DDDD', expiresAt: null });
-
-    // The page's next ask (requested), failed and paid each end the code.
-    expect((await post('/api/setup/checkout', {})).status).toBe(200);
-    expect((await read()).status).toBe(404);
-    await waiting({ deviceCode });
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'failed', error: 'Checkout did not finish.' });
-    expect(onDisk().deviceCode).toBeUndefined();
-    expect((await read()).status).toBe(404);
-    // The closed reason goes only with a failed checkout, and the next report drops it.
-    expect((await waiting({ checkoutFailure: 'timed_out' })).status).toBe(400);
-    expect((await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'failed', checkoutFailure: 'cmem.ai is down' })).status).toBe(400);
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'failed', checkoutFailure: 'timed_out' });
-    expect((await state()).checkout.failure).toBe('timed_out');
-    await waiting({ deviceCode });
-    expect((await state()).checkout.failure).toBeUndefined();
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid' });
-    expect(onDisk()).toMatchObject({ state: 'paid' });
-    expect(onDisk().deviceCode).toBeUndefined();
-    expect((await state()).checkout.deviceCodeWaiting).toBeUndefined();
-    expect((await read()).status).toBe(404);
   });
 
   it('takes a DeepSeek Harness profile up to the one limit the setup page uses too', async () => {
@@ -372,7 +262,7 @@ describe('setup state endpoints', () => {
 
   it('start pending on a machine that never finished setup, with nothing pre-selected', async () => {
     await start();
-    expect(await state()).toEqual({ status: 'pending', choice: null, installer: null, checkout: null, tools: null, completedAt: null, alreadyPro: false, hostedObserver: false, history: { projects: 0, sessions: 0, observations: 0 }, memorySynced: false, historyImport: null, backgroundWorkRunning: [] });
+    expect(await state()).toEqual({ status: 'pending', choice: null, installer: null, tools: null, completedAt: null, alreadyPro: false, hostedObserver: false, backgroundWorkRunning: [] });
     expect(existsSync(statePath)).toBe(false);
   });
 
@@ -430,9 +320,8 @@ describe('setup state endpoints', () => {
     const testRoutes = routes as unknown as { setupScan: unknown; setupIsActive: () => boolean };
     let phase = 'reading';
     testRoutes.setupScan = { state: () => ({ phase }) };
-    for (phase of ['reading', 'checking', 'saving', 'uploading']) expect(testRoutes.setupIsActive()).toBe(true);
-    // A closed tab leaves the scan waiting for an answer forever, so waiting must not hold local work paused.
-    for (phase of ['idle', 'done', 'failed', 'awaiting-consent']) expect(testRoutes.setupIsActive()).toBe(false);
+    for (phase of ['reading', 'checking', 'saving', 'organizing']) expect(testRoutes.setupIsActive()).toBe(true);
+    for (phase of ['idle', 'done', 'failed']) expect(testRoutes.setupIsActive()).toBe(false);
   });
 
   it('keeps local work paused without an error while the machine has no free file descriptors, and reads again on every tick', async () => {
@@ -476,7 +365,7 @@ describe('setup state endpoints', () => {
     const testRoutes = routes as unknown as { setupScan: unknown };
     let phase = 'reading';
     testRoutes.setupScan = { state: () => ({ phase }) };
-    for (phase of ['reading', 'checking', 'saving', 'awaiting-consent', 'uploading']) expect((await state()).backgroundWorkRunning).toEqual(['extraction']);
+    for (phase of ['reading', 'checking', 'saving', 'organizing']) expect((await state()).backgroundWorkRunning).toEqual(['extraction']);
     for (phase of ['idle', 'done', 'failed']) expect((await state()).backgroundWorkRunning).toEqual([]);
   });
 
@@ -504,16 +393,6 @@ describe('setup state endpoints', () => {
     expect(response.status).toBe(500);
   });
 
-  it('report an existing CMEM Pro configuration so On The Go is pre-selected', async () => {
-    writeFileSync(settingsPath, JSON.stringify({ env: {
-      CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'token', CLAUDE_MEM_CLOUD_SYNC_USER_ID: 'user', CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://hub.example',
-    } }));
-    await start();
-    expect((await state()).alreadyPro).toBe(true);
-    // Cloud Sync alone is not hosted memory writing: Work View may still offer that.
-    expect((await state()).hostedObserver).toBe(false);
-  });
-
   it('report an observer that already writes memories on cmem.ai, so Work View does not offer hosted writing again', async () => {
     writeFileSync(settingsPath, JSON.stringify({ env: {
       CLAUDE_MEM_PROVIDER: 'openrouter', CLAUDE_MEM_OPENROUTER_API_KEY: 'cm_pro_fixture', CLAUDE_MEM_OPENROUTER_BASE_URL: 'https://cmem.ai/api/inference/v1',
@@ -526,111 +405,38 @@ describe('setup state endpoints', () => {
     await start();
     expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' }, { 'Content-Type': 'application/json', Origin: 'https://evil.example' })).status).toBe(403);
     expect((await post('/api/setup/choice', { branch: 'away', memoryBilling: 'hosted' })).status).toBe(400);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'free' })).status).toBe(400);
+    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' })).status).toBe(400);
     expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_monthly' })).status).toBe(400);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted', cloudSyncOffer: 'cloud_sync_monthly' })).status).toBe(400);
-    expect((await state()).choice).toBeNull();
-  });
-
-  it('defaults own-provider Cloud Sync to monthly, persists annual, and locks the chosen offer', async () => {
-    await start();
-    writeFileSync(sessionPath, JSON.stringify({ pid: process.pid }));
-    await post('/api/setup/installer', { stage: 'waiting-for-choice' });
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' })).status).toBe(200);
-    expect((await state()).choice).toMatchObject({ branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_monthly' });
-    const annual = { branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_annual' };
-    expect((await post('/api/setup/choice', annual)).status).toBe(200);
-    expect(JSON.parse(readFileSync(statePath, 'utf8')).choice).toMatchObject(annual);
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-    expect((await post('/api/setup/choice', annual)).status).toBe(200);
-    expect((await post('/api/setup/choice', { ...annual, cloudSyncOffer: 'cloud_sync_monthly' })).status).toBe(409);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' })).status).toBe(409);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' })).status).toBe(409);
-    expect((await post('/api/setup/checkout', {})).status).toBe(200);
-    expect((await post('/api/setup/complete', {})).status).toBe(409);
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid' });
-    expect((await post('/api/setup/complete', {})).status).toBe(200);
-  });
-
-  it('retains explicit Work View sharing on a new standalone choice and locks it with the selected plan', async () => {
-    await start();
     expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing', shareWorkView: true })).status).toBe(400);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted', shareWorkView: true })).status).toBe(400);
-    const plan = { branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_monthly', openCheckout: true };
-    const selected = await post('/api/setup/choice', { ...plan, shareWorkView: true });
-    expect(selected.status).toBe(200);
-    expect((await selected.json()).choice.shareWorkView).toBe(true);
-    expect((await post('/api/setup/choice', plan)).status).toBe(409);
+    expect((await state()).choice).toBeNull();
+    expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' })).status).toBe(200);
+    expect((await state()).choice).toMatchObject({ branch: 'home', memoryBilling: 'existing' });
   });
-
-  it('saves a direct checkout once, before the terminal is ready, and keeps its selected interval', async () => {
-    await start();
-    const annual = { branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_annual', openCheckout: true };
-    await post('/api/setup/installer', { stage: 'waiting-for-choice' });
-    const first = await (await post('/api/setup/choice', annual)).json();
-    expect(first.checkout).toMatchObject({ state: 'requested', requests: 1 });
-    expect(first.choice.cloudSyncOffer).toBe('cloud_sync_annual');
-    expect((await (await post('/api/setup/choice', annual)).json()).checkout).toEqual(first.checkout);
-    expect((await post('/api/setup/choice', { ...annual, cloudSyncOffer: 'cloud_sync_monthly' })).status).toBe(409);
-    expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' })).status).toBe(409);
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-    expect((await state()).checkout).toEqual(first.checkout);
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid' });
-    expect((await (await post('/api/setup/choice', annual)).json()).checkout.state).toBe('paid');
-    expect((await state()).checkout.requests).toBe(1);
-  });
-
-  it('saves the Cloud choice without the scan\'s usage or prompts', async () => {
-    const scan = new SetupScan({ getStore: () => { throw new Error('A saved choice must not start a scan'); } });
-    const idle = scan.state();
-    spyOn(scan, 'state').mockReturnValue({
-      ...idle, done: true, phase: 'done',
-      recentPrompts: [{ agent: 'codex', at: '2026-11-23T18:00:00Z', text: 'Original private prompt' }],
-      usage: { agents: [], windowDays: 30, windowStart: '2026-10-24', totalTokens: 12345, observations: 0, coverage: 'partial', persona: null, efficiencyPercent: null },
-    });
-    await start(null, undefined, scan);
-    const plan = { branch: 'go', memoryBilling: 'existing', cloudSyncOffer: 'cloud_sync_monthly', openCheckout: true };
-    const saved = (await (await post('/api/setup/choice', plan)).json()).choice;
-    expect(Object.keys(saved).sort()).toEqual(['branch', 'chosenAt', 'cloudSyncOffer', 'memoryBilling']);
-    expect(readFileSync(statePath, 'utf8')).not.toContain('Original private prompt');
-    expect(readFileSync(statePath, 'utf8')).not.toContain('12345');
-  });
-
-  it('keeps a saved hosted choice as the legacy bundle, without silently adding a Cloud offer', async () => {
-    await start();
-    await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
-    expect((await state()).choice.cloudSyncOffer).toBeUndefined();
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout' });
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' })).status).toBe(200);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'existing' })).status).toBe(409);
-  });
-
   it('record the choice, lock it once the installer applied it, and finish setup once', async () => {
     await start();
     expect((await post('/api/setup/complete', {})).status).toBe(409);
-
     expect((await post('/api/setup/installer', { stage: 'waiting-for-choice' })).status).toBe(200);
-    const chosen = await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
+    const chosen = await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' });
     expect(chosen.status).toBe(200);
-    expect((await chosen.json()).choice).toMatchObject({ branch: 'go', memoryBilling: 'hosted' });
-    // Before the installer acts, the person can still change their mind.
+    expect((await chosen.json()).choice).toMatchObject({ branch: 'home', memoryBilling: 'existing' });
+    // Before the installer acts, the person can still change the memory billing.
+    expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'hosted' })).status).toBe(200);
     expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' })).status).toBe(200);
 
     expect((await post('/api/setup/installer', { stage: 'home-ready' })).status).toBe(200);
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' })).status).toBe(409);
     expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' })).status).toBe(200);
+    expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'hosted' })).status).toBe(409);
 
     const completed = await post('/api/setup/complete', {});
     expect(completed.status).toBe(200);
     expect(await completed.json()).toMatchObject({ status: 'complete', choice: { branch: 'home' }, installer: { stage: 'home-ready' } });
     expect(JSON.parse(readFileSync(statePath, 'utf8')).status).toBe('complete');
-    expect((await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' })).status).toBe(409);
+    expect((await post('/api/setup/choice', { branch: 'home', memoryBilling: 'hosted' })).status).toBe(409);
   });
-
   it('clear an interrupted run\'s choice when a new installer starts waiting', async () => {
     await start();
     await post('/api/setup/installer', { stage: 'waiting-for-choice' });
-    await post('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
+    await post('/api/setup/choice', { branch: 'home', memoryBilling: 'hosted' });
     await post('/api/setup/installer', { stage: 'failed', error: 'cmem.ai unreachable' });
     expect((await state()).installer).toMatchObject({ stage: 'failed', error: 'cmem.ai unreachable' });
     await post('/api/setup/installer', { stage: 'waiting-for-choice' });
@@ -653,57 +459,6 @@ describe('setup state endpoints', () => {
     controller.abort();
     expect(setupStates()[0].installer).toBeNull();
     expect(setupStates().at(-1).installer.stage).toBe('waiting-for-choice');
-  });
-
-  it('send the current setup state on every new event stream, so a reconnect sees a checkout paid while it was away', async () => {
-    await start();
-    await post('/api/setup/installer', { stage: 'go-awaiting-checkout', checkout: 'paid' });
-    const controller = new AbortController();
-    const reader = (await fetch(`${origin}/api/work-view/events`, { signal: controller.signal })).body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    while (!buffer.includes('event: setup-state\n') || !buffer.slice(buffer.indexOf('event: setup-state\n')).includes('\n\n')) buffer += decoder.decode((await reader.read()).value, { stream: true });
-    controller.abort();
-    const block = buffer.slice(buffer.indexOf('event: setup-state\n')).split('\n\n')[0];
-    expect(JSON.parse(block.split('\ndata: ')[1]).checkout.state).toBe('paid');
-  });
-
-  it('import history only on On The Go, and only with a history import on the worker', async () => {
-    await start();
-    expect((await post('/api/setup/import', {})).status).toBe(503);
-  });
-});
-
-describe('the first synced memory in the setup state', () => {
-  // The columns the setup view reads (readHistoryCounts, ownMemorySynced) and the v47 launch ledger, as SessionStore
-  // creates them; SessionStore itself is not loaded here.
-  function memoryDatabase(): string {
-    const path = join(dir, `memory-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
-    const db = new Database(path);
-    for (const table of ['observations', 'session_summaries']) {
-      db.run(`CREATE TABLE ${table} (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, memory_session_id TEXT,
-        synced_at INTEGER, origin_device_id TEXT, sync_rev TEXT NOT NULL DEFAULT '1')`);
-    }
-    db.run('CREATE TABLE sync_launch_exclusions (kind TEXT NOT NULL, origin_local_id TEXT NOT NULL, through_rev TEXT NOT NULL, PRIMARY KEY (kind, origin_local_id))');
-    // The pre-launch corpus: stamped by v47 without a hub acknowledgement, and recorded in the ledger.
-    db.run("INSERT INTO observations (project, memory_session_id, synced_at) VALUES ('p', 'm', 1790000000000)");
-    db.run("INSERT INTO sync_launch_exclusions (kind, origin_local_id, through_rev) VALUES ('observation', '1', '1')");
-    db.close();
-    return path;
-  }
-
-  it('reports a hub acknowledgement from the database, so it survives a worker restart', async () => {
-    const path = memoryDatabase();
-    await start(null, undefined, null, path);
-    expect((await state()).memorySynced).toBe(false);
-    const db = new Database(path);
-    db.run("INSERT INTO observations (project, memory_session_id, synced_at) VALUES ('p', 'm', 1790000060000)");
-    db.close();
-    expect(await state()).toMatchObject({ memorySynced: true, history: { observations: 2 } });
-    // A new worker has no in-memory acknowledgement counts; the database still says so.
-    await stop();
-    await start(null, undefined, null, path);
-    expect((await state()).memorySynced).toBe(true);
   });
 });
 
@@ -734,6 +489,7 @@ describe("the funnel's work list", () => {
       groupId: 'g_000000000001', title: 'Ship the funnel', platform: 'claude-code',
       lastActiveAt: new Date(1_780_000_060_000).toISOString(), progressPercent: null,
     }]);
-    rmSync(ledgerDir, { recursive: true, force: true });
+    await stop();
+    try { await removeTempDir(ledgerDir); } catch { /* Windows can keep the closed SQLite reader open briefly; .scratch is gitignored. */ }
   });
 });

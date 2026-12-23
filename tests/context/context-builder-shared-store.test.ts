@@ -8,7 +8,6 @@ import { OBSERVER_HEALTH_FILENAME } from '../../src/shared/observer-health.js';
 import { recordQuotaExhausted, resetQuotaCooldownsForTesting } from '../../src/shared/quota-cooldown.js';
 import '../../src/services/worker/provider-dispatch.js';
 import { paths } from '../../src/shared/paths.js';
-import { SYNC_HEALTH_FILENAME } from '../../src/shared/sync-health.js';
 
 /**
  * In `server` runtime the session-start block must be built from the SHARED store.
@@ -102,7 +101,6 @@ beforeAll(() => {
 // on some runs and not others. Start every test from a healthy ledger.
 beforeEach(() => {
   rmSync(join(paths.dataDir(), OBSERVER_HEALTH_FILENAME), { force: true });
-  rmSync(join(paths.dataDir(), SYNC_HEALTH_FILENAME), { force: true });
 });
 
 afterEach(() => {

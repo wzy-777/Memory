@@ -108,9 +108,7 @@ describe('POST /api/sessions/init: internal helper prompts', () => {
 
   it.each([
     ['codex', TITLE_PROMPT, false],
-    ['cursor', TITLE_PROMPT, true],
     ['grok-bot', GROK_BRIEF, false],
-    ['cursor', GROK_BRIEF, true],
   ] as const)('handles %s prompt %s (init=%s)', async (platform, prompt, expectInit) => {
     const body = await init(platform, prompt);
     const sessionId = store.findSessionDbIdByContentSessionId(`${platform}-session`, platform);

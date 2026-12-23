@@ -13,9 +13,8 @@ function fixture() {
   })
   return { tracker, sent }
 }
-const unknown = { branch: 'go' as const, branch_confirmed: false }
+const unknown = { branch: 'home' as const, branch_confirmed: false }
 const home = { branch: 'home' as const, branch_confirmed: true }
-const go = { branch: 'go' as const, branch_confirmed: true }
 
 describe('actual setup screen telemetry', () => {
   it('retains early visits until the consented episode arrives, without inventing pageviews', async () => {
@@ -38,64 +37,38 @@ describe('actual setup screen telemetry', () => {
     tracker.view('scan', unknown)
     tracker.start(null)
     tracker.view('reveal', unknown)
-    tracker.action('upload_skipped')
+    tracker.action('choose_memory')
     await tracker.flush()
     assert.deepEqual(sent, [])
     assert.deepEqual(tracker.completionEvents(), [])
   })
-  it('measures Home, existing Pro and reduced-motion skips as the actual next screen', async () => {
-    for (const [branch, steps] of [
-      [home, ['scan', 'reveal', 'choice', 'finish-setup', 'workspace']],
-      [go, ['scan', 'reveal', 'choice', 'finish-setup', 'launch', 'workspace']],
-    ] as const) {
-      const { tracker, sent } = fixture()
-      tracker.start({ setup_flow_id: flow, already_pro: branch === go })
-      for (const step of steps) tracker.view(step, branch)
-      await tracker.flush()
-      assert(!sent.some(event => event.step === 'checkout'))
-      assert.deepEqual(sent.filter(event => event.event === 'setup_step_viewed').map(event => event.step), steps)
-      assert(sent.filter(event => event.event === 'setup_step_transitioned').every(event => event.direction === 'forward'))
-    }
-  })
-  it('preserves a new visit on each return, and differentiates successful from failed imports', async () => {
+  it('measures the local setup walk as the actual next screen', async () => {
+    const steps = ['scan', 'reveal', 'choice', 'finish-setup', 'workspace'] as const
     const { tracker, sent } = fixture()
     tracker.start({ setup_flow_id: flow, already_pro: false })
-    tracker.view('checkout', go)
-    tracker.view('savings', go)
-    tracker.view('checkout', go)
-    tracker.view('finish-setup', go)
-    tracker.view('import', go)
-    tracker.error('import_failed')
-    tracker.error('import_failed')
-    tracker.view('finish-setup', go)
-    tracker.view('import', go)
-    tracker.view('finish-setup', { ...go, importComplete: true })
+    for (const step of steps) tracker.view(step, home)
+    await tracker.flush()
+    assert.deepEqual(sent.filter(event => event.event === 'setup_step_viewed').map(event => event.step), steps)
+    assert(sent.filter(event => event.event === 'setup_step_transitioned').every(event => event.direction === 'forward'))
+    assert(sent.every(event => event.branch === 'home'))
+  })
+  it('preserves a new visit on each return, and differentiates forward and back navigation', async () => {
+    const { tracker, sent } = fixture()
+    tracker.start({ setup_flow_id: flow, already_pro: false })
+    tracker.view('choice', home)
+    tracker.view('reveal', home)
+    tracker.view('choice', home)
+    tracker.view('finish-setup', home)
+    tracker.view('reveal', home)
     await tracker.flush()
     const transitions = sent.filter(event => event.event === 'setup_step_transitioned')
-    assert.equal(transitions[0].direction, 'forward')
-    assert.equal(transitions[1].direction, 'back')
-    assert.notEqual(transitions[0].visit_id, transitions[2].visit_id)
-    assert.deepEqual(transitions.filter(event => event.step === 'import').map(event => event.direction), ['back', 'forward'])
-    assert.equal(sent.filter(event => event.event === 'setup_step_error').length, 1)
+    assert.deepEqual(transitions.map(event => event.direction), ['back', 'forward', 'forward', 'back'])
     assert.equal(new Set(transitions.map(event => event.visit_id)).size, transitions.length)
-  })
-  it('records the selected interval with a choice-screen checkout and keeps its originating visit', async () => {
-    const { tracker, sent } = fixture()
-    tracker.start({ setup_flow_id: flow, already_pro: false })
-    tracker.view('choice', unknown)
-    tracker.action('open_checkout', go, 'cloud_sync_annual')
-    tracker.view('checkout', go)
-    await tracker.flush()
-    const request = sent.find(event => event.action === 'open_checkout')!
-    assert.equal(request.visit_id, sent[0].visit_id)
-    assert.equal(request.cloud_sync_offer, 'cloud_sync_annual')
-    assert.ok(parseSetupEvent(request))
-    assert.equal(parseSetupEvent({ ...request, cloud_sync_offer: 'unknown' }), null)
   })
   it('only confirms the actual choice and prepares completion for the successful worker write', async () => {
     const { tracker, sent } = fixture()
     tracker.start({ setup_flow_id: flow, already_pro: false })
-    tracker.view('savings', unknown)
+    tracker.view('choice', unknown)
     tracker.error('choice_failed')
     tracker.action('choice_committed', home)
     tracker.view('finish-setup', home)
@@ -129,7 +102,7 @@ describe('actual setup screen telemetry', () => {
     const { tracker, sent } = fixture()
     tracker.start({ setup_flow_id: flow, already_pro: false })
     tracker.view('scan', unknown)
-    const failed = tracker.failure('upload_consent_failed')
+    const failed = tracker.failure('scan_retry_failed')
     tracker.view('reveal', unknown)
     failed()
     await tracker.flush()
@@ -167,27 +140,6 @@ describe('actual setup screen telemetry', () => {
     stop()
     assert.equal(disabled, null)
     assert.equal(attempts, 1)
-  })
-  it('a hidden cloud tab retries only once it is shown again', async (t) => {
-    class FakePage extends EventTarget {
-      visibilityState = 'hidden'
-      show(state: 'visible' | 'hidden') { this.visibilityState = state; this.dispatchEvent(new Event('visibilitychange')) }
-    }
-    const page = new FakePage()
-    const browser = globalThis as { location?: unknown; document?: unknown }
-    browser.location = { hostname: 'work.cmem.ai' }
-    browser.document = page
-    t.mock.timers.enable({ apis: ['setTimeout'] })
-    let attempts = 0
-    const stop = connectSetupTelemetry(() => { throw new Error('must not publish') }, async () => { attempts++; throw new Error('blocked by the cloud gate') }, 1_000)
-    try {
-      await new Promise(resolve => setImmediate(resolve))
-      for (let second = 0; second < 600; second++) { t.mock.timers.tick(1_000); await new Promise(resolve => setImmediate(resolve)) }
-      assert.equal(attempts, 1)
-      page.show('visible')
-      await new Promise(resolve => setImmediate(resolve))
-      assert.equal(attempts, 2)
-    } finally { stop(); delete browser.location; delete browser.document }
   })
   it('cancels a pending context retry on unmount', async () => {
     let attempts = 0

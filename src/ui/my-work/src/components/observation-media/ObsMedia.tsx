@@ -41,7 +41,6 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Image as ImageIcon, X } from 'lucide-react';
 
 import { workerMediaSource } from './worker-media-source';
-import { setTimeoutThenWaitUntilCloudPageVisible } from '@/live/served-from';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleFoldTrigger } from '@/components/ui/collapsible';
 import { interpolate, useI18n } from '@/lib/i18n';
@@ -105,7 +104,7 @@ export function watchMediaStatus(
   ids: string[],
   status: MediaSource['status'],
   onResult: (result: MediaStatusResult) => void,
-  schedule: (recheck: () => void, ms: number) => () => void = setTimeoutThenWaitUntilCloudPageVisible,
+  schedule: (recheck: () => void, ms: number) => () => void = (recheck, ms) => { const timer = setTimeout(recheck, ms); return () => clearTimeout(timer); },
 ): () => void {
   let stopped = false;
   let cancelRecheck: (() => void) | undefined;

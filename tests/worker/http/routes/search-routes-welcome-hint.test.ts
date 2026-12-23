@@ -29,7 +29,6 @@ import {
 import { resolveConfigDirProfileKey } from '../../../../src/shared/EnvManager.js';
 import { getProjectContext } from '../../../../src/utils/project-name.js';
 import { buildWorkStateContextSection } from '../../../../src/services/context/sections/WorkStateRenderer.js';
-import { TEAM_BRIEF_RESERVE_CHARS } from '../../../../src/shared/teambrain.js';
 
 // The route reads the ledger from paths.dataDir() (CLAUDE_MEM_DATA_DIR, set to a
 // per-run temp dir by tests/preload.ts), so write it there for the health case.
@@ -439,27 +438,6 @@ describe('SearchRoutes Welcome Hint', () => {
   });
   }
 
-  it('uses the request-local account plan for the welcome hint trial promotion', async () => {
-    const previousPlan = process.env.CLAUDE_MEM_PRO_PLAN;
-    const handler = captureContextInjectHandler(new SearchRoutes(mockSearchManager));
-    const req = { query: { projects: '/path/to/empty-project' } } as unknown as Request;
-    try {
-      for (const plan of ['none', 'trial', 'pro', 'cloud_sync', 'teambrain_seat']) {
-        process.env.CLAUDE_MEM_PRO_PLAN = plan;
-        const res = createMockRes();
-        handler(req, res as unknown as Response);
-        await new Promise(resolve => setImmediate(resolve));
-
-        const body = (res.send as any).mock.calls[0][0] as string;
-        expect(body).toContain('# claude-mem status');
-        expect(body.includes('https://cmem.ai/cloud-sync?from=welcome-hint')).toBe(plan === 'none');
-      }
-    } finally {
-      if (previousPlan === undefined) delete process.env.CLAUDE_MEM_PRO_PLAN;
-      else process.env.CLAUDE_MEM_PRO_PLAN = previousPlan;
-    }
-  });
-
   it('uses the request-local worker port env override in the welcome hint URL', async () => {
     process.env.CLAUDE_MEM_WORKER_PORT = '43210';
 
@@ -537,24 +515,6 @@ describe('SearchRoutes Welcome Hint', () => {
       expect(workStateEntriesStub).not.toHaveBeenCalled();
       expect(res.send).toHaveBeenCalledWith('CONTEXT_FROM_GENERATOR');
       expect(generateContextStub).toHaveBeenCalledWith(expect.objectContaining({ reserveChars: 0, workStateSection: '' }), false, expect.objectContaining({ execution: 'inline' }));
-    });
-
-    it('leaves room for the TeamBrain brief the hook puts ahead of the block once the install is in a team', async () => {
-      process.env.CLAUDE_MEM_WORK_STATE_ENABLED = 'false';
-      withContextMemory(true);
-      const render = async () => {
-        generateContextStub.mockClear();
-        const handler = captureContextInjectHandler(new SearchRoutes({ getSessionStore: () => mockSessionStore } as any));
-        handler({ query: { projects: '/path/to/active-project' } } as unknown as Request, createMockRes() as unknown as Response);
-        await new Promise(resolve => setImmediate(resolve));
-      };
-      try {
-        process.env.CLAUDE_MEM_TEAMBRAIN_URL = 'https://cmem.ai';
-        await render();
-        expect(generateContextStub).toHaveBeenCalledWith(expect.objectContaining({ reserveChars: TEAM_BRIEF_RESERVE_CHARS }), false, expect.objectContaining({ execution: 'inline' }));
-      } finally {
-        delete process.env.CLAUDE_MEM_TEAMBRAIN_URL;
-      }
     });
 
     it('leaves the work state out of the welcome hint when CLAUDE_MEM_WORK_STATE_ENABLED=false', async () => {

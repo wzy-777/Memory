@@ -398,16 +398,6 @@ export const fileContextHandler: EventHandler = {
     // Neither a review nor a remote tool call identifies a local file. Skip
     // even native memory lookups and host-supplied file_path/filePaths.
     if (input.reviewOnly || input.toolTargetIsRemote) return { continue: true, suppressOutput: true };
-    // Antigravity reports an entire completed step. A memory result for one
-    // operation must not hide file history for the others in the same call.
-    if (input.toolOperations?.length) {
-      const [memory, history] = await Promise.all([memorySearchHandler.execute(input), fileHistoryHandler.execute(input)]);
-      const index = memory.hookSpecificOutput?.additionalContext;
-      const files = history.hookSpecificOutput?.additionalContext;
-      if (!index) return history;
-      if (!files) return memory;
-      return { hookSpecificOutput: { hookEventName: 'PreInvocation', additionalContext: `${index}\n\n${files}` } };
-    }
     const memoryContext = await memorySearchHandler.execute(input);
     if (memoryContext.hookSpecificOutput?.additionalContext) return memoryContext;
     return fileHistoryHandler.execute(input);
@@ -545,7 +535,7 @@ const fileHistoryHandler: EventHandler = {
  * The `path` forms the by-file lookup sends, forward-slashed and de-duped: the
  * absolute path, the cwd-relative path and, for a file under the home
  * directory, its `~/` form. An observation can store the `~/` form a tool
- * argument used (agy's `read_file` takes the path the model typed), and a
+ * argument used (a host's `read_file` takes the path the model typed), and a
  * lookup by the absolute path alone would miss it.
  */
 export function fileHistoryQueryPaths(

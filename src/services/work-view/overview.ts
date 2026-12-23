@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import type { ViewerSyncStatus } from '../../shared/viewer-sync-status.js';
 import { toWorkModel } from '../../ui/my-work/src/live/to-work-model.js';
 import { isCardDeliverable } from '../../ui/my-work/src/lib/deliverables.js';
 import type { Request as WorkRequest } from '../../ui/my-work/src/data.js';
@@ -82,7 +81,6 @@ function compactRequest(request: WorkRequest, raw: RawRequest | undefined): Work
 function overviewFromModel(snapshot: WorkViewSnapshot, now: number, model: ReturnType<typeof toWorkModel>, rawRequests: Map<string, RawRequest>): WorkViewOverview {
   return {
     version: 1,
-    ...(snapshot.sync ? { sync: snapshot.sync as ViewerSyncStatus } : {}),
     revision: String(snapshot.revision),
     generatedAt: new Date(now).toISOString(),
     source: {

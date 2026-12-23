@@ -62,7 +62,7 @@ export function repoRootOf(path, repoRootCache = new Map()) {
 // A path starts with `/`, `~/` or, on Windows, a drive (`C:\`, `C:/`, `~\`).
 const PATH_START = /(?:^|[\s"'`=:(])((?:~[/\\]|\/|[A-Za-z]:[/\\])[^\n\r"'`;|&<>()]*)/g;
 // Agent tool and config folders (plugin marketplace clones, skills) are not the work's project.
-const AGENT_HOMES = ['.claude', '.codex', '.gemini', '.claude-mem', '.cursor'].map((name) => join(HOME, name));
+const AGENT_HOMES = ['.claude', '.codex', '.gemini', '.claude-mem'].map((name) => join(HOME, name));
 const isAgentHome = (path) => AGENT_HOMES.some((home) => path === home || path.startsWith(`${home}/`) || path.startsWith(`${home}\\`));
 /** Absolute on this platform: `/…` everywhere, and a drive path (`C:\…`) on Windows. */
 const isAbsoluteOn = (path, platform) => (

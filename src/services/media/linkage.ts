@@ -8,7 +8,6 @@ import {
   type MediaAttachmentRef,
   type MediaManifest,
 } from '../../shared/media-contract.js';
-import { incrementCanonicalDecimal } from '../sync/CanonicalContent.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -106,7 +105,6 @@ export interface MediaLinkageWriteResult {
 interface ObservationRowState {
   metadata: string | null;
   origin_device_id: string | null;
-  sync_rev: string;
 }
 
 /**
@@ -122,7 +120,7 @@ export function writeObservationMediaLinks(
   writes: readonly ObservationLinkWrite[],
 ): MediaLinkageWriteResult {
   const result: MediaLinkageWriteResult = { changedNativeRows: [], eventLevelRefs: 0 };
-  const rowStatement = db.prepare('SELECT metadata, origin_device_id, CAST(sync_rev AS TEXT) AS sync_rev FROM observations WHERE id = ?');
+  const rowStatement = db.prepare('SELECT metadata, origin_device_id FROM observations WHERE id = ?');
   const eventRefStatement = db.prepare(`SELECT 1 FROM media_event_refs r JOIN media_events e ON e.event_key = r.event_key
     WHERE r.event_key = ? AND r.attachment_id = ? AND r.label = ? AND e.state = 'retained'`);
   const linkStatement = db.prepare(`INSERT INTO observation_media_links (observation_id, attachment_id, event_key, label, inspection)
@@ -156,13 +154,8 @@ export function writeObservationMediaLinks(
     result.eventLevelRefs += merged.eventLevel.length;
 
     if (merged.changed) {
-      if (write.insertedThisTurn) {
-        db.prepare('UPDATE observations SET metadata = ? WHERE id = ? AND origin_device_id IS NULL')
-          .run(JSON.stringify(merged.metadata), write.observationId);
-      } else {
-        db.prepare('UPDATE observations SET metadata = ?, sync_rev = ?, synced_at = NULL WHERE id = ? AND origin_device_id IS NULL')
-          .run(JSON.stringify(merged.metadata), incrementCanonicalDecimal(row.sync_rev), write.observationId);
-      }
+      db.prepare('UPDATE observations SET metadata = ? WHERE id = ? AND origin_device_id IS NULL')
+        .run(JSON.stringify(merged.metadata), write.observationId);
       result.changedNativeRows.push(write.observationId);
     }
 

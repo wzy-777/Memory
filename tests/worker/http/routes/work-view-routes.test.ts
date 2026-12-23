@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeTempDir } from '../../../helpers/temp-dir.js';
 import type { Server } from 'node:http';
 import { isReportedReadyForCheck, WorkViewRoutes } from '../../../../src/services/worker/http/routes/WorkViewRoutes.js';
 import { contentFingerprint } from '../../../../src/services/work-view/review-store.js';
@@ -60,7 +61,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await stop();
   source.close();
-  rmSync(directory, { recursive: true, force: true });
+  await removeTempDir(directory).catch((error) => { if ((error as NodeJS.ErrnoException).code !== 'EBUSY') throw error; });
 });
 
 async function snapshot() { return (await fetch(`${origin}/api/work-view`)).json(); }

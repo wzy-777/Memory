@@ -143,8 +143,7 @@ conversation-history integration.
 Run this Bash block from a source checkout with built bundles, Python 3, Git and
 Bun on `PATH`, and the example dependencies already installed. Activate the example's virtual environment so `python` selects it. The subshell clears inherited `CLAUDE_MEM_*` variables and explicitly disables
 capture, search by meaning and auto-update before choosing a fresh
-data directory and free local port. It checks that cloud sync is unconfigured
-before sending any verification notes. Existing worker settings and the parent
+data directory and free local port. It checks the disposable worker is ready before sending any verification notes. Existing worker settings and the parent
 shell stay unchanged; the temporary worker exits when the block finishes.
 The exported worker entry starts the same HTTP/SQLite service without the CLI
 daemon wrapper that migrates existing Antigravity hooks.
@@ -173,7 +172,7 @@ settings = {key: "false" for key in (
     "CLAUDE_MEM_WORK_VIEW_AUTO_REFRESH", "CLAUDE_MEM_AUTO_UPDATE",
     "CLAUDE_MEM_MEDIA_CAPTURE_ENABLED",
 )}
-settings.update(CLAUDE_MEM_CLOUD_SYNC_HUB_URL="", CLAUDE_MEM_MEMORY_WATCH_ROOTS="",
+settings.update(CLAUDE_MEM_MEMORY_WATCH_ROOTS="",
                 CLAUDE_MEM_WORKER_PORT=os.environ["CLAUDE_MEM_WORKER_PORT"])
 (Path(os.environ["CLAUDE_MEM_DATA_DIR"]) / "settings.json").write_text(json.dumps(settings))
 PYSETTINGS
@@ -192,9 +191,6 @@ for attempt in range(100):
         time.sleep(0.1)
 else:
     raise SystemExit("Test worker did not become ready; inspect its worker.log")
-with urllib.request.urlopen("http://127.0.0.1:" + os.environ["CLAUDE_MEM_WORKER_PORT"] + "/api/sync/status", timeout=2) as response:
-    if json.load(response).get("configured") is not False:
-        raise SystemExit("The disposable worker has cloud sync configured; no test notes were sent")
 print("Disposable test data:", os.environ["CLAUDE_MEM_DATA_DIR"])
 PYREADY
   python -m unittest discover -s examples/microsoft-agent-framework -v

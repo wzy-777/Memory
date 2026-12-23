@@ -25,8 +25,6 @@ plugin/evals-read-gate/
 package-lock.json
 bun.lock
 !plugin/bun.lock
-!services/sync-hub/bun.lock
-!services/sync-api/bun.lock
 !src/ui/my-work/package-lock.json
 !integrations/imessage-mac/observer/package-lock.json
 private/
@@ -39,7 +37,6 @@ src/ui/viewer.html
 !cowork/.mcp.json
 # goose Open Plugins registers the memory MCP server from this file
 !integrations/goose-plugin/.mcp.json
-.cursor/
 
 .idea/
 
@@ -67,14 +64,13 @@ docker/install-test/
 
 # Context files claude-mem writes into a workspace (Warp, Windsurf, Antigravity, Copilot)
 /WARP.md
-/.windsurf/
 /.agent/
 /.github/copilot-instructions.md
 
 # Local session report artifacts (not part of distribution)
 reports/
 
-# Python bytecode (Hermes provider and tests)
+# Python bytecode
 __pycache__/
 *.pyc
 

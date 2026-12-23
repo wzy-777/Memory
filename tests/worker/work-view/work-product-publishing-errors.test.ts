@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { cursorAdapter } from '../../../src/cli/adapters/cursor.js';
 import { SessionStore } from '../../../src/services/sqlite/SessionStore.js';
 import { SessionManager } from '../../../src/services/worker/SessionManager.js';
 import { ingestObservation, setIngestContext } from '../../../src/services/worker/http/shared.js';
@@ -51,7 +50,7 @@ beforeEach(() => {
     ...SettingsDefaultsManager.getAllDefaults(), CLAUDE_MEM_MEDIA_CAPTURE_ENABLED: 'false',
   });
   store = new SessionStore(new Database(':memory:'), { syncOpsEnabled: false });
-  sessionId = store.createSDKSession('publisher-errors', 'repo', 'Publish a report', undefined, 'cursor');
+  sessionId = store.createSDKSession('publisher-errors', 'repo', 'Publish a report', undefined, 'claude');
   store.saveUserPrompt('publisher-errors', 1, 'Publish a report', sessionId);
   const dbManager = { getSessionStore: () => store, getSessionById: (id: number) => store.getSessionById(id) };
   manager = new SessionManager(dbManager as never);
@@ -68,18 +67,11 @@ afterEach(() => {
 });
 
 async function capture(id: string, failed: boolean, url: string) {
-  // Cursor's supported afterMCPExecution payload stores a JSON result envelope.
-  // This is a contract fixture, not a recorded failed third-party publication.
   const response = { isError: failed, content: [{ type: 'text', text: failed ? 'Publication failed' : 'Published' }],
     structuredContent: { url } };
-  const input = cursorAdapter.normalizeInput({
-    conversation_id: 'publisher-errors', cwd: process.cwd(), hook_event_name: 'afterMCPExecution',
-    tool_name: 'mcp__claude_ai_Notion__notion-create-pages', mcp_server_name: 'Notion', tool_use_id: id,
-    tool_input: JSON.stringify({ title: 'Report' }), result_json: JSON.stringify(response),
-  });
-  expect((await ingestObservation({ contentSessionId: input.sessionId, platformSource: 'cursor',
-    cwd: input.cwd, toolName: input.toolName!, toolInput: input.toolInput,
-    toolResponse: input.toolResponse, toolUseId: input.toolUseId,
+  expect((await ingestObservation({ contentSessionId: 'publisher-errors', platformSource: 'claude',
+    cwd: process.cwd(), toolName: 'mcp__claude_ai_Notion__notion-create-pages',
+    toolInput: { title: 'Report' }, toolResponse: response, toolUseId: id,
   })).ok).toBe(true);
   const receipt = store.db.query('SELECT * FROM tool_uses WHERE tool_use_id = ?').get(id) as any;
   expect(JSON.parse(receipt.tool_response)).toEqual(response);

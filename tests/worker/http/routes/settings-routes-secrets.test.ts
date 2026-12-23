@@ -97,7 +97,6 @@ describe('SettingsRoutes — credential redaction (#3861)', () => {
       ...Object.fromEntries(SECRET_ENV_KEYS.map(key => [key, `${key}-secret-1234`])),
       CLAUDE_MEM_GEMINI_API_KEY: 'gemini-secret-1234',
       CLAUDE_MEM_OPENROUTER_API_KEY: 'or-secret-5678',
-      CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'sync-token-wxyz',
       CLAUDE_MEM_WORKER_INGEST_TOKEN: 'spool-ingest-token-1234',
       CLAUDE_MEM_PRO_MEMORY_KEY: 'pro-memory-key-aaaa',
       CLAUDE_MEM_GROK_BOT_WEBHOOK_SECRET: 'brainbeat-secret-bbbb',

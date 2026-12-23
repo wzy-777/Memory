@@ -5,7 +5,6 @@
 // observation, file path or search text. The page itself loads no analytics SDK.
 /** The viewer's closed page ids: setup plus App.tsx `View`. A focus area is My Work filtered to it, so it is `work`, never its name. */
 import type { WORK_VIEW_USAGE_VIEWS } from '../../../../shared/work-view-pages.ts'
-import type { SetupCloudSyncOffer } from '../../../../shared/setup-funnel.ts'
 export type UsageView = typeof WORK_VIEW_USAGE_VIEWS[number]
 export type UsageReport = { event: 'opened'; view: UsageView } | { event: 'switched'; view: UsageView; previousView: UsageView }
 
@@ -31,14 +30,12 @@ export function resetDocumentUsageForTests(): void {
 }
 
 /** What to POST for this report. `null` means the document already counted its open. */
-export function usageRequestBody(report: UsageReport | null, hosted: boolean): unknown[] | null {
+export function usageRequestBody(report: UsageReport | null): unknown[] | null {
   if (!report) return null
   if (report.event !== 'opened') return [report]
   if (documentOpened) return null
   documentOpened = true
-  // The hosted viewer has no worker telemetry (that process sets DO_NOT_TRACK).
-  // The open and the pageview go to the host's own endpoint together, once.
-  return hosted ? [{ event: 'pageview' }, report] : [report]
+  return [report]
 }
 
 function postUsage(url: string, body: unknown): void {
@@ -52,30 +49,7 @@ function postUsage(url: string, body: unknown): void {
 
 /** Fire-and-forget, like the worker's own telemetry: a worker that is unreachable or refuses the report changes nothing on screen. */
 export function sendUsageReport(report: UsageReport | null): void {
-  const bodies = usageRequestBody(report, false)
+  const bodies = usageRequestBody(report)
   if (!bodies) return
   for (const body of bodies) postUsage(WORK_VIEW_USAGE_URL, body)
-}
-
-/** Hosted viewer (work.cmem.ai): the gate's usage endpoint, not the worker. */
-export function sendHostedUsage(report: UsageReport | null): void {
-  const bodies = usageRequestBody(report, true)
-  if (!bodies) return
-  for (const body of bodies) postUsage('/api/viewer-usage', body)
-}
-
-/**
- * The "See plans and pricing" click on Work View's hosted offer, with the Cloud Sync plan setup kept, if any. It is
- * counted through the same usage route (`work_view_hosted_plans_viewed`): the offer shows after setup, once the
- * installer's setup session, and with it the setup event route, is gone.
- */
-export type HostedPlansReport = { event: 'view_hosted_plans'; cloudSyncOffer?: SetupCloudSyncOffer }
-
-export function hostedPlansReport(offer: SetupCloudSyncOffer | undefined): HostedPlansReport {
-  return offer ? { event: 'view_hosted_plans', cloudSyncOffer: offer } : { event: 'view_hosted_plans' }
-}
-
-/** Fire-and-forget: the link opens whether or not the worker counts the click. */
-export function sendHostedPlansViewed(offer: SetupCloudSyncOffer | undefined): void {
-  postUsage(WORK_VIEW_USAGE_URL, hostedPlansReport(offer))
 }

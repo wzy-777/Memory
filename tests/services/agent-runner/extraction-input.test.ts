@@ -58,8 +58,8 @@ describe('owner prompts from the prompt importer', () => {
       const written = await writeOwnerPromptsFile({ folder, now: FIXTURE_NOW, scanOptions: { homeDirectory: FIXTURE_HOME } });
       const markdown = readFileSync(written.path, 'utf8');
       expect(markdown).toStartWith(`# Owner prompts (typed by the owner, not written by an agent), last 30 days\n\n${written.ownerPrompts} prompts, oldest first.`);
-      expect(written.ownerPrompts).toBe(13);
-      for (const tool of ['claude', 'codex', 'gemini', 'antigravity', 'opencode']) expect(markdown).toMatch(new RegExp(`\\n## \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} · ${tool} · `));
+      expect(written.ownerPrompts).toBe(11);
+      for (const tool of ['claude', 'codex', 'gemini', 'opencode']) expect(markdown).toMatch(new RegExp(`\\n## \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2} · ${tool} · `));
       const heading = /## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) · claude · [^\n]+\nsession `[^`]{1,8}`\n\nmake the scan screen show each agent/.exec(markdown);
       expect(heading).not.toBeNull();
 

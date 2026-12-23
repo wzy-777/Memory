@@ -25,7 +25,6 @@ import { FilterChoice, FindBox, LeadLine, PageTab, PageTabs, QuietLink, RequestF
 import { PageCrumb } from '@/components/page-crumb'
 import { PagedList, RequestListRow } from '@/components/request-rows'
 import { ReviewFailedLine } from '@/components/review-failed-line'
-import { SharedMark, ShareFocusDialog } from '@/components/share-focus'
 import { SubFocusEditDialog, type SubFocusEdit } from '@/components/sub-focus-dialog'
 import { FOCUS_FROM_CODE_CLASS_NAME, PagingResetContext } from '@/lib/paged-rows'
 import { interpolate, useI18n } from '@/lib/i18n'
@@ -37,7 +36,6 @@ import { AREA_TABS, MORE_IN_AREA, areaShown, areaSubId, requestsAt, type AreaLis
 import { CARD_GROUPS, underStatus, type CardGroupId } from '@/live/card-groups'
 import { matchesWords } from '@/live/find-work'
 import { asksToKeepOrDismiss } from '@/live/to-focus-model'
-import { canShareArea } from '@/live/to-shared-focus'
 import { OTHER_FOCUS_AREA_ID } from '@/data'
 import { useStore, useWorkModel } from '@/store'
 import { sortRequests } from '@/pages/requests'
@@ -47,14 +45,13 @@ import { navWordIn } from '../../../../services/work-view/nav-words.mjs'
 
 /**
  * The area's head (Codex's `.area-hero`): the crumb back to Focus areas, the name (the page's h1, where focus goes when
- * what had it leaves the page) with its Suggested or Done mark and its Shared mark, the goal (or, without one, where to
+ * what had it leaves the page) with its Suggested or Done mark, the goal (or, without one, where to
  * write it), and the area's picture at the right unless the artwork is off on Workspace (on a phone, small at the top
  * right). Then a line when the name reuses a page name, the failure line when the last review failed, and a suggested
  * area's Keep and Dismiss (the screen's one solid button, G1).
  */
 function AreaHero({ area, changes }: { area: FocusArea; changes: FocusChanges }) {
   const { t } = useI18n()
-  const [sharing, setSharing] = useState(false)
   const artwork = useStore((state) => state.view.focusArtwork) !== 'off'
   const navWord = navWordIn(area.name)
   return (
@@ -67,7 +64,6 @@ function AreaHero({ area, changes }: { area: FocusArea; changes: FocusChanges })
               <h1 tabIndex={-1} data-view-heading="" className={cn('rounded-sm text-page-title-phone [overflow-wrap:anywhere] md:text-page-title', FOCUS_FROM_CODE_CLASS_NAME)}>{area.name}</h1>
               {area.status === 'suggested' && <Badge variant="outline" className="font-normal">{t('Suggested')}</Badge>}
               {area.status === 'done' && <Badge variant="outline" className="border-shipped-border font-normal text-shipped-foreground">{t('Done')}</Badge>}
-              <SharedMark focusAreaId={area.id} onOpen={() => setSharing(true)} />
             </div>
             {area.goal
               ? <LeadLine data-area-goal="" className="mt-2.5 max-w-lead-text">{area.goal}</LeadLine>
@@ -89,7 +85,6 @@ function AreaHero({ area, changes }: { area: FocusArea; changes: FocusChanges })
             </div>
           </Req>
         )}
-        {canShareArea(area) && <ShareFocusDialog area={area} open={sharing} onOpenChange={setSharing} />}
       </header>
     </Req>
   )

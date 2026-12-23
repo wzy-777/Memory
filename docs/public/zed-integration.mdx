@@ -60,7 +60,7 @@ Zed starts that server when it loads and offers its tools to the agent.
 around one, and `get_observations` reads the full entries. `save_memory`
 writes an explicit note into the same worker database every other
 integration uses, so a decision saved from Zed is searchable from Claude
-Code, Cursor, and the rest.
+Code and the rest.
 
 The key is `context_servers`, not `mcpServers`. Zed silently ignores a
 `mcpServers` entry, with no error — if the server never appears, check

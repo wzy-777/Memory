@@ -117,9 +117,7 @@ import { isProjectExcluded } from '../../../../utils/project-filter.js';
 import type { ObservationSearchResult, SessionSummarySearchResult } from '../../../sqlite/types.js';
 import { captureEvent } from '../../../telemetry/telemetry.js';
 import { telemetryBuffer } from '../../../telemetry/buffer.js';
-import { proTrialLine } from '../../../../shared/pro-promo.js';
 import { CONTEXT_OUTPUT_LIMIT } from '../../../context/ContextBudget.js';
-import { teamBriefReserveChars } from '../../../../shared/teambrain.js';
 import { ProgressiveMemorySearch } from '../../ProgressiveMemorySearch.js';
 import { progressiveSearchToolResult, progressiveSearchToolError, type ProgressiveSearchInput } from '../../../../shared/progressive-search.js';
 import { parseProjectList } from '../../../../shared/project-list.js';
@@ -347,8 +345,6 @@ export class SearchRoutes extends BaseRouteHandler {
     // next time (liveness plan, Phase 6). Null in tests and tools that only
     // need the route.
     private contextCache: (Pick<ContextCacheService, 'recordLiveRender' | 'removalGenerationNow' | 'warmVariant'> & Partial<Pick<ContextCacheService, 'invalidationGenerationNow' | 'beginRenderSequence'>>) | null = null,
-    // Cloud sync's pull loop (null when sync is off). Structural so tests can stub it.
-    private syncClient: { pullOnce(options?: { timeoutMs?: number }): Promise<void>; isSocketLive(): boolean } | null = null,
     private contextReader: ContextReadWorkerClient | null = null,
     private readonly publicViewerUrl = '',
   ) {
@@ -833,8 +829,8 @@ export class SearchRoutes extends BaseRouteHandler {
         return;
       }
     }
-    // A host that cannot run the project resolver itself (the OMP hook) sends
-    // its cwd instead: read the keys the CLI context hook sends for that checkout.
+    // A host that cannot run the project resolver itself sends its cwd instead:
+    // read the keys the CLI context hook sends for that checkout.
     const projectsComeFromCwd = !projectsParam && Boolean(hostCwd.trim());
     if (projectsComeFromCwd) {
       let resolvedProjects: string[];
@@ -877,12 +873,7 @@ export class SearchRoutes extends BaseRouteHandler {
     }
 
     const injectStartedAt = Date.now();
-    // Local-first: render from the local db now, never wait on the network.
-    // The pull is only a nudge (wakes a suspended sync loop, catches up for the
-    // next session); ops it applies invalidate the cached files as usual.
-    if (this.syncClient && !this.syncClient.isSocketLive()) {
-      void this.syncClient.pullOnce();
-    }
+    // Local-first: render from the local db now.
     // A delete that lands while this renders must not see its row written back to the cache.
     const removalGenerationAtRenderStart = this.contextCache?.removalGenerationNow();
     const invalidationGenerationAtStart = this.contextCache?.invalidationGenerationNow?.();
@@ -1026,11 +1017,7 @@ export class SearchRoutes extends BaseRouteHandler {
     const withWorkState = (text: string): string =>
       workStateSection && text ? `${workStateSection}\n\n${text}` : workStateSection || text;
 
-    // Room for what the hook adds ahead of this body once the install is in
-    // a team (the TeamBrain brief). Env first, as the hook reads it.
-    const reserveChars = (request.reserveChars ?? 0) + teamBriefReserveChars({
-      CLAUDE_MEM_TEAMBRAIN_URL: process.env.CLAUDE_MEM_TEAMBRAIN_URL ?? settings.CLAUDE_MEM_TEAMBRAIN_URL,
-    });
+    const reserveChars = request.reserveChars ?? 0;
 
     // Env always wins over cached settings (mirrors SettingsDefaultsManager
     // applyEnvOverrides semantics). Reading process.env is free, so honoring it
@@ -1043,10 +1030,8 @@ export class SearchRoutes extends BaseRouteHandler {
       if (!await this.projectsHaveObservations(sessionStore, projects, platformSource)) {
         const port = process.env.CLAUDE_MEM_WORKER_PORT ?? settings.CLAUDE_MEM_WORKER_PORT;
         const viewerUrl = getViewerBaseUrl(port);
-        const promo = proTrialLine('welcome-hint', process.env.CLAUDE_MEM_PRO_PLAN ?? settings.CLAUDE_MEM_PRO_PLAN);
         const hintBody = WELCOME_HINT_TEMPLATE
-          .replace('{viewer_url}', viewerUrl)
-          .replace('{pro_trial_line}', promo ? `\n${promo}` : '');
+          .replace('{viewer_url}', viewerUrl).replace('{pro_trial_line}', '');
         // A project with no memory is exactly where a failing observer
         // hides: without this the health warning (applied inside
         // generateContextWithStats) never reached the user this early-return serves.
@@ -1439,7 +1424,7 @@ export class SearchRoutes extends BaseRouteHandler {
     const { project } = body;
     const aliases = SearchRoutes.parseProjectsParam(body.projects);
     let checkoutKeys = project ? (aliases.includes(project) ? aliases : [project]) : aliases.length === 1 ? aliases : [];
-    // Pi sends only its cwd: the folder name, which is what its memory is filed under here.
+    // A client may send only its cwd: resolve it to the project its memory is filed under.
     if (!project && aliases.length === 0 && cwd) checkoutKeys = getProjectContext(cwd).allProjects;
     const checkout = this.ruleCheckout(cwd, checkoutKeys, body.repoRoot);
 

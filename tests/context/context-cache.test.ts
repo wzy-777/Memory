@@ -34,12 +34,10 @@ import {
 import { emitContextInvalidation } from '../../src/shared/context-invalidation.js';
 import { formatHeaderDateTime } from '../../src/shared/timeline-formatting.js';
 import { describeDuration, recordObserverFailure, recordObserverSuccess } from '../../src/shared/observer-health.js';
-import { writeSyncHealth } from '../../src/shared/sync-health.js';
 import { memoryInstructionsForRuntime } from '../../src/shared/memory-instructions.js';
 const MEMORY_PLUGIN_INSTRUCTIONS = memoryInstructionsForRuntime('worker');
 import { ContextCacheService, type ContextVariantRender } from '../../src/services/worker/ContextCacheService.js';
 import { SessionStore } from '../../src/services/sqlite/SessionStore.js';
-import { SyncApply, type SyncOp } from '../../src/services/sync/SyncApply.js';
 import { DataRoutes } from '../../src/services/worker/http/routes/DataRoutes.js';
 
 const realHookSettingsSnapshot = { ...realHookSettings };
@@ -276,28 +274,6 @@ describe('ContextCacheService invalidation', () => {
     store.close();
   });
 
-  it('SyncApply.applyOps', async () => {
-    const db = new Database(':memory:');
-    new SessionStore(db);
-    const apply = new SyncApply(db, { deviceId: 'device-self', now: () => Date.now() });
-    const body = {
-      memory_session_id: 'mem-remote', project: 'remote-proj', text: null, type: 'discovery', title: 'Remote',
-      subtitle: null, facts: '[]', narrative: 'n', concepts: '[]', files_read: '[]', files_modified: '[]',
-      prompt_number: 1, discovery_tokens: 0, content_hash: 'h', generated_by_model: null, agent_type: null,
-      agent_id: null, metadata: null, merged_into_project: null, created_at: new Date().toISOString(),
-      created_at_epoch: Date.now(),
-    };
-    const op: SyncOp = {
-      seq: '1', kind: 'observation', origin_device: 'device-remote', origin_id: '11', rev: '1',
-      body: JSON.stringify(body), server_ts: Date.now(),
-    };
-    // A pulled op can re-key projects (remap mutations), so every variant re-renders.
-    await expectRerenderedOnlyFor(() => {
-      expect(apply.applyOps([op]).applied).toBe(1);
-    }, [project, 'unrelated-proj']);
-    db.close();
-  });
-
   it('DataRoutes observation delete', async () => {
     const store = memoryStore();
     const { observationIds } = store.storeObservations('memory-1', project, [observation], null);
@@ -368,95 +344,6 @@ describe('ContextCacheService invalidation', () => {
     expect(renders).toEqual([project]);
   });
 
-  it('a pulled tombstone (SyncApply) removes the cached files synchronously', async () => {
-    const db = new Database(':memory:');
-    new SessionStore(db);
-    const apply = new SyncApply(db, { deviceId: 'device-self', now: () => Date.now() });
-    const tombstone: SyncOp = {
-      seq: '1', kind: 'observation', origin_device: 'device-remote', origin_id: '42', rev: '2',
-      body: '{}', server_ts: Date.now(), entity_id: 'entity-42', entity_rev: '2',
-      operation_sha256: 'a'.repeat(64), deleted: true, deleted_at: new Date().toISOString(),
-    };
-    expect(apply.applyOps([tombstone]).applied).toBe(1);
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-    expect(existsSync(contextCacheFilePath(otherKeys))).toBe(false);
-    await waitPastDebounce();
-    expect(readContextCache(keys, Date.now())?.body).toStartWith('render #');
-    db.close();
-  });
-
-  for (const kind of ['observation', 'summary', 'prompt'] as const) {
-    it(`a pulled ${kind} revision stops serving the replaced context before re-rendering`, async () => {
-      const db = new Database(':memory:');
-      new SessionStore(db);
-      const apply = new SyncApply(db, { deviceId: 'device-self' });
-      const createdAtEpoch = Date.now();
-      const base = { memory_session_id: 'mem-remote', project, created_at_epoch: createdAtEpoch };
-      const body = kind === 'observation' ? { ...base, type: 'discovery', title: 'old text' }
-        : kind === 'summary' ? { ...base, request: 'old text' }
-          : { ...base, content_session_id: 'content-remote', platform_source: 'claude', prompt_number: 1, prompt_text: 'old text' };
-      const field = kind === 'observation' ? 'title' : kind === 'summary' ? 'request' : 'prompt_text';
-      const rowOp: SyncOp = {
-        seq: '1', kind, origin_device: 'device-remote', origin_id: '11', rev: '1',
-        body: JSON.stringify(body), server_ts: createdAtEpoch,
-        entity_id: `entity-${kind}`, entity_rev: '1', operation_sha256: `hash-${kind}-1`,
-      };
-      try {
-        expect(apply.applyOps([rowOp]).applied).toBe(1);
-        await waitPastDebounce();
-        service.recordLiveRender(keys, { body: 'old text', cacheable: true }, Date.now());
-        expect(apply.applyOps([{ ...rowOp, seq: '2', rev: '2', entity_rev: '2', operation_sha256: `hash-${kind}-2`,
-          body: JSON.stringify({ ...body, [field]: 'corrected text' }) }]).applied).toBe(1);
-        const table = kind === 'observation' ? 'observations' : kind === 'summary' ? 'session_summaries' : 'user_prompts';
-        expect(db.prepare(`SELECT ${field} AS text FROM ${table}`).get()).toEqual({ text: 'corrected text' });
-        expect(readContextCache(keys, Date.now())).toBeNull();
-        expect(existsSync(contextCacheFilePath(otherKeys))).toBe(false);
-        await waitPastDebounce();
-        expect(readContextCache(keys, Date.now())?.body).toStartWith('render #');
-      } finally {
-        db.close();
-      }
-    });
-  }
-
-  it('a constraint-blocked revision stops serving old context when a later pull applies it', async () => {
-    const db = new Database(':memory:');
-    new SessionStore(db);
-    const apply = new SyncApply(db, { deviceId: 'device-self' });
-    const createdAtEpoch = Date.now();
-    const rowOp = (seq: string, id: string, rev: string, title: string, hash: string): SyncOp => ({
-      seq, kind: 'observation', origin_device: 'device-remote', origin_id: id, rev,
-      entity_id: `entity-${id}`, entity_rev: rev, operation_sha256: `hash-${id}-${rev}`,
-      body: JSON.stringify({ memory_session_id: 'mem-remote', project, type: 'discovery', title,
-        content_hash: hash, created_at_epoch: createdAtEpoch }), server_ts: createdAtEpoch,
-    });
-    try {
-      apply.applyOps([rowOp('1', 'a', '1', 'old text', 'old-hash')]);
-      // A local row holds the unique hash needed by the incoming revision.
-      const local = db.prepare(`INSERT INTO observations
-        (memory_session_id, project, type, title, content_hash, created_at, created_at_epoch)
-        VALUES ('mem-remote', ?, 'discovery', 'local duplicate', 'new-hash', ?, ?) RETURNING id`)
-        .all(project, new Date(createdAtEpoch).toISOString(), createdAtEpoch)[0] as { id: number };
-      expect(apply.applyOps([rowOp('2', 'a', '2', 'corrected text', 'new-hash')]).quarantined).toBe(1);
-      // The user deletes that local duplicate and a fresh context render can
-      // still contain the old remote revision until the next sync pull.
-      db.prepare('DELETE FROM observations WHERE id = ?').run(local.id);
-      emitContextInvalidation('all', 'delete-observation', 'removal');
-      await waitPastDebounce();
-      service.recordLiveRender(keys, { body: 'old text', cacheable: true }, Date.now());
-      // This page only adds a first revision; the older blocked update is
-      // applied by SyncApply's existing end-of-batch constraint handling.
-      apply.applyOps([rowOp('3', 'c', '1', 'unrelated new row', 'other-hash')]);
-      expect(db.prepare("SELECT title FROM observations WHERE origin_local_id = 'a'").get())
-        .toEqual({ title: 'corrected text' });
-      expect(db.prepare('SELECT COUNT(*) AS n FROM sync_pull_quarantine').get()).toEqual({ n: 0 });
-      expect(readContextCache(keys, Date.now())).toBeNull();
-      await waitPastDebounce();
-    } finally {
-      db.close();
-    }
-  });
-
   it('a render in flight when a removal lands is discarded and re-run', async () => {
     let releaseGate!: () => void;
     renderGate = new Promise<void>(resolve => { releaseGate = resolve; });
@@ -513,13 +400,6 @@ describe('ContextCacheService invalidation', () => {
     expect(existsSync(contextCacheFilePath(otherKeys))).toBe(false);
   });
 
-  it('sync-health writer (banner)', async () => {
-    await expectRerenderedOnlyFor(() => writeSyncHealth({
-      state: 'ok', code: null, message: null, consecutiveFailures: 0, failingSinceAt: null,
-      lastErrorAt: null, lastSuccessAt: Date.now(), updatedAt: Date.now(),
-    }, join(tempDir, 'sync-health.json')), [project, 'unrelated-proj']);
-  });
-
   it('settings change', async () => {
     // SettingsRoutes.handleUpdateSettings emits exactly this after persisting.
     await expectRerenderedOnlyFor(() => emitContextInvalidation('all', 'settings'), [project, 'unrelated-proj']);
@@ -557,59 +437,6 @@ describe('ContextCacheService invalidation', () => {
     expect(renders).toContain('unrelated-proj');
     expect(readContextCache(keys, Date.now())?.body).toBe('boot render');
     booted.stop();
-  });
-});
-
-describe('ContextCacheService with cloud sync (servable only while Realtime is live)', () => {
-  const keys = contextCacheKeys(['servable-proj'], 'claude', false);
-  let renders: number;
-
-  function syncedService(): ContextCacheService {
-    renders = 0;
-    return new ContextCacheService({
-      debounceMs: 10,
-      initiallyServable: false,
-      renderVariant: async () => {
-        renders++;
-        return { body: `synced render #${renders}`, cacheable: true };
-      },
-      expandProjectReadKeys: projects => projects,
-    });
-  }
-
-  afterEach(() => rmSync(contextCacheFilePath(keys), { force: true }));
-
-  it('writes no file while Realtime has not joined; the hook takes the live (pulling) path', async () => {
-    writeContextCache(keys, 'left by a previous worker', Date.now());
-    const service = syncedService();
-    service.recordLiveRender(keys, { body: 'live', cacheable: true }, Date.now());
-    service.stop();
-    const booted = syncedService();
-    booted.start();
-    // A previous worker's file may predate remote ops: gone before any render.
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-    booted.recordLiveRender(keys, { body: 'live', cacheable: true }, Date.now());
-    await booted.flushPendingRenders();
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-    booted.stop();
-  });
-
-  it('re-renders every variant when Realtime joins, and removes the files when it drops', async () => {
-    const service = syncedService();
-    service.start();
-    service.recordLiveRender(keys, { body: 'live', cacheable: true }, Date.now());
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-
-    service.setServable(true);
-    await new Promise(resolve => setTimeout(resolve, 40));
-    await service.flushPendingRenders();
-    expect(readContextCache(keys, Date.now())?.body).toStartWith('synced render #');
-
-    service.setServable(false);
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-    service.recordLiveRender(keys, { body: 'live again', cacheable: true }, Date.now());
-    expect(existsSync(contextCacheFilePath(keys))).toBe(false);
-    service.stop();
   });
 });
 

@@ -207,7 +207,7 @@ def build_parser():
     bs.add_argument("--out", required=True, metavar="FILE", help="behavior-spotcheck.md")
     bs.set_defaults(fn=cmd_sample)
 
-    sc = sub.add_parser("sync-check", help="compare SKILL.md, CHECKSUMS.txt and scripts/** against the house copy and the four mirrors; --write copies plugin -> destinations")
+    sc = sub.add_parser("sync-check", help="compare SKILL.md, CHECKSUMS.txt and scripts/** against the house copy and the three mirrors; --write copies plugin -> destinations")
     sc.add_argument("--write", action="store_true", help="copy the plugin dir to every destination, then re-check")
     sc.add_argument("--dest", action="append", metavar="DIR", help="override the destination list (repeatable)")
     sc.set_defaults(fn=cmd_sync)

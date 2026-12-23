@@ -2,14 +2,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { WorkStateSource } from './data-source.mjs';
 import { groupingInput, refreshNeeds, REFRESH_CLI_READ_COMMANDS, runCli } from './request-groups.mjs';
 import { boundedDurationMs, type WorkViewReaderMessage, type WorkViewReadResponse, type WorkViewReadStarted } from './WorkViewReadProtocol.js';
-import { readHistoricalSyncScope } from '../sync/read-history-scope.js';
 import { Database } from 'bun:sqlite';
-import { SharedLedgerAdapter } from './shared-ledger-adapter.mjs';
-import { readSyncQueueInventory, type SyncQueueFlags } from '../sync/SyncQueueEvidence.js';
-import { RecoveryError, SyncRecovery, type RecoveryScope } from '../sync/SyncRecovery.js';
-import { getNativeContentOperation } from '../sync/CloudSync.js';
-import { listConflictEvidence, readLocalConflictEvidence, SyncRecoveryError } from '../sync/SyncConflictEvidence.js';
-import type { ContentKind } from '../sync/CanonicalContent.js';
+import type { ContentKind } from '../../shared/canonical-content.js';
 
 if (!parentPort) throw new Error('Work view reader requires a worker thread');
 
@@ -35,57 +29,7 @@ function answerRefreshRead(id: number, read: (db: Database) => unknown): void {
 
 // This role always runs in a separate worker instance. A historical scan can
 // neither stall HTTP nor sit ahead of a requested work-view projection.
-if (workerData.kind === 'shared-work-sync') {
-  const db = new Database(workerData.databasePath, { readwrite: true, create: false });
-  db.exec('PRAGMA busy_timeout = 1000');
-  let changed = false;
-  let rulesChanged = false;
-  const adapter = new SharedLedgerAdapter(db, { directory: workerData.directory, deviceId: workerData.deviceId,
-    notify: change => { changed = true; rulesChanged ||= change?.rules === true; } });
-  parentPort.on('message', () => {
-    changed = false;
-    rulesChanged = false;
-    let diagnostic: unknown;
-    try { diagnostic = adapter.reconcile(); }
-    catch { diagnostic = { error: 'Shared work could not be refreshed; retrying.' }; }
-    parentPort!.postMessage({ changed, rulesChanged, diagnostic });
-  });
-} else if (workerData.kind === 'sync-recovery') {
-  const db = new Database(workerData.databasePath, { readonly: true });
-  db.exec('PRAGMA busy_timeout = 1000');
-  parentPort.on('message', (request: { id: number; kind: 'inventory' | 'preview' | 'conflict-evidence' | 'conflict-list'; scope: RecoveryScope; flags: SyncQueueFlags; contentKind: ContentKind; originLocalId: string; limit: number }) => {
-    try {
-      const recovery = new SyncRecovery(db, workerData.deviceId, {
-        snapshotNative: (kind, id) => getNativeContentOperation(db, kind, id, workerData.deviceId, undefined, request.flags.workspaceAccount),
-        flags: () => request.flags,
-      });
-      const result = request.kind === 'inventory' ? recovery.inventory()
-        : request.kind === 'conflict-list' ? listConflictEvidence(db, request.limit)
-        : request.kind === 'conflict-evidence' ? readLocalConflictEvidence(db, workerData.deviceId, request.contentKind, request.originLocalId, { validateBodies: true, workspaceAccount: request.flags.workspaceAccount })
-        : recovery.preview(request.scope);
-      parentPort!.postMessage({ id: request.id, ok: true, result });
-    } catch (error) {
-      parentPort!.postMessage({ id: request.id, ok: false,
-        code: error instanceof RecoveryError || error instanceof SyncRecoveryError ? error.code : 'recovery_read_failed',
-        status: error instanceof RecoveryError || error instanceof SyncRecoveryError ? error.status : 503 });
-    }
-  });
-} else if (workerData.kind === 'sync-queue-evidence') {
-  // Separate instance from both HTTP projection and history inventory readers.
-  const db = new Database(workerData.databasePath, { readonly: true });
-  db.exec('PRAGMA busy_timeout = 1000');
-  parentPort.on('message', (flags: SyncQueueFlags) => {
-    let inventory = null;
-    try { inventory = readSyncQueueInventory(db, flags); } catch { /* Preserve the last cached observation on failure. */ }
-    parentPort!.postMessage(inventory);
-  });
-} else if (workerData.kind === 'sync-history-scope') {
-  parentPort.on('message', () => {
-    let count: number | null = null;
-    try { count = readHistoricalSyncScope(workerData.databasePath); } catch { /* Scope is unknown on read failure. */ }
-    parentPort!.postMessage(count);
-  });
-} else if (workerData.kind === 'refresh-needs') {
+if (workerData.kind === 'refresh-needs') {
   // The My Work auto-refresh's readNeeds (#7003): refreshNeeds walks most of a large database, so it runs in this
   // dedicated instance — never on the HTTP event loop and never in the projection reader's queue, where a
   // multi-minute read would sit ahead of every requested snapshot.

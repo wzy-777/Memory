@@ -305,54 +305,6 @@ describe('Plugin Distribution - Codex Marketplace', () => {
   });
 });
 
-describe('Plugin Distribution - Cursor Marketplace', () => {
-  it('ships independent Cursor capture, Grok Bot and cloud memory entries', () => {
-    const marketplace = readJson('.cursor-plugin/marketplace.json');
-    expect(marketplace.owner.name).toBe('Alex Newman');
-    expect(marketplace.plugins.map((plugin: any) => plugin.name)).toEqual([
-      'claude-mem-cursor',
-      'claude-mem-grok-bot',
-      'claude-mem-cloud',
-    ]);
-  });
-
-  it('connects the branded cloud plugin directly to the hosted OAuth server', () => {
-    const marketplace = readJson('.cursor-plugin/marketplace.json');
-    const entry = marketplace.plugins.find((plugin: { name: string }) => plugin.name === 'claude-mem-cloud');
-    const manifest = readJson(path.join(entry.source, '.cursor-plugin/plugin.json'));
-
-    expect(manifest).toMatchObject({
-      name: entry.name,
-      displayName: 'Claude-Mem',
-      publisher: 'CMEM, Inc.',
-    });
-    const logo = readFileSync(path.join(projectRoot, entry.source, manifest.logo));
-    // Cursor's publisher form takes a square PNG or SVG. Inspect the PNG signature and IHDR dimensions.
-    expect(logo.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-    expect([logo.readUInt32BE(16), logo.readUInt32BE(20)]).toEqual([512, 512]);
-    expect(readJson(path.join(entry.source, manifest.mcpServers))).toEqual({
-      mcpServers: { 'Claude-Mem': { url: 'https://cmem.ai/api/mcp' } },
-    });
-    expect(manifest.hooks).toBeUndefined();
-    expect(manifest.variables).toBeUndefined();
-  });
-
-  it('wires Cursor hooks through the npx hook entrypoint', () => {
-    const hooks = readJson('claude-mem-cursor/hooks/hooks.json');
-    expect(hooks.hooks.beforeSubmitPrompt[0].command).toContain('npx -y claude-mem hook cursor session-init');
-    expect(hooks.hooks.stop[0].command).toContain('npx -y claude-mem hook cursor summarize');
-  });
-
-  it('ships the shared local and remote MCP definitions for both plugins', () => {
-    for (const relativePath of ['claude-mem-cursor/mcp.json', 'claude-mem-grok-bot/mcp.json']) {
-      const mcp = readJson(relativePath);
-      expect(mcp.mcpServers['claude-mem-local'].args).toEqual(['-y', 'claude-mem', 'mcp']);
-      const expected = 'Bearer ' + '${' + 'CLAUDE_MEM_MCP_TOKEN' + '}';
-      expect(mcp.mcpServers['claude-mem-remote'].headers.Authorization).toBe(expected);
-    }
-  });
-});
-
 describe('Plugin Distribution - hooks.json Integrity', () => {
   it('includes the launcher self-heal script', () => {
     expect(existsSync(path.join(projectRoot, 'plugin/scripts/ensure-launcher.cjs'))).toBe(true);
@@ -487,9 +439,9 @@ describe('Plugin Distribution - package.json Files Field', () => {
 
     for (const file of [
       'SKILL.md', 'scripts/open.cjs', 'scripts/review.mjs', 'scripts/records.sql',
-      'scripts/summarize.mjs', 'scripts/story.mjs', 'scripts/cloud.mjs',
-      'assets/film.js', 'assets/artwork.js', 'assets/cloud.js', 'assets/review.js',
-      'assets/theme.css', 'assets/cloud.css', 'assets/review.html',
+      'scripts/summarize.mjs', 'scripts/story.mjs',
+      'assets/film.js', 'assets/artwork.js', 'assets/review.js',
+      'assets/theme.css', 'assets/review.html',
       'assets/cmem-logo.svg', 'assets/wordmark.svg',
       'assets/geist.woff2', 'assets/geist-mono.woff2',
       'assets/geist-OFL.txt', 'assets/geist-mono-OFL.txt',
@@ -939,10 +891,7 @@ describe('Spawn-Contract Templating - Rule A shell resolution matrix', () => {
 
 describe('Spawn-Contract Templating - Rule B installers bake absolute paths', () => {
   const installerFiles = [
-    'src/services/integrations/CursorHooksInstaller.ts',
-    'src/services/integrations/WindsurfHooksInstaller.ts',
     'src/services/integrations/McpIntegrations.ts',
-    'src/services/integrations/AntigravityCliHooksInstaller.ts',
   ];
 
   for (const file of installerFiles) {

@@ -157,7 +157,6 @@ With Bun and Node.js available, run:
 
 ```bash
 (
-  unset CLAUDE_MEM_CLOUD_SYNC_TOKEN CLAUDE_MEM_CLOUD_SYNC_USER_ID CLAUDE_MEM_CLOUD_SYNC_HUB_URL
   export CLAUDE_MEM_MEDIA_CAPTURE_ENABLED=false
   python examples/google-adk/test_workflow.py
 )
@@ -166,7 +165,7 @@ With Bun and Node.js available, run:
 This verification uses fresh worker settings and a restricted child-process
 environment. It imports the shipped `WorkerService` and calls `start()` directly,
 so the CLI startup path does not run host hook-configuration repairs. The
-subshell also clears inherited cloud-sync credentials; it does not change your
+subshell also clears inherited credentials; it does not change your
 normal worker's settings or saved memory.
 
 The nine native integration checks start the shipped worker and a fresh SQLite

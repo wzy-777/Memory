@@ -50,7 +50,7 @@ Agent Canvas rejected an argument that the tool's schema does not declare, so ma
 ## Data and access
 
 - Recalled memory becomes part of the Agent Canvas conversation, so it is sent to whichever model provider that conversation uses.
-- `save_memory` writes to your local worker. What happens to saved memory afterwards follows your existing Claude-Mem settings, such as cloud sync if you turned it on.
+- `save_memory` writes to your local worker. What happens to saved memory afterwards follows your existing Claude-Mem settings, such as export destinations.
 - Project arguments restrict the query; they are not a multi-user authorization boundary. This local MCP connection can use the tools and data available to the worker owner.
 - To stop it, disable or delete the server as described in [Disconnect](#disconnect).
 

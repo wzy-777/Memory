@@ -18,12 +18,6 @@ const bundledClaudePluginPath = path.join(rootDir, 'plugin', '.claude-plugin', '
 const claudeMarketplacePath = path.join(rootDir, '.claude-plugin', 'marketplace.json');
 const grokPluginPath = path.join(rootDir, '.grok-plugin', 'plugin.json');
 const dshPackagePath = path.join(rootDir, 'dsh', 'package.json');
-const openClawPluginPath = path.join(rootDir, 'openclaw', 'openclaw.plugin.json');
-const cursorPluginPaths = [
-  path.join(rootDir, 'claude-mem-cursor', '.cursor-plugin', 'plugin.json'),
-  path.join(rootDir, 'claude-mem-cloud', '.cursor-plugin', 'plugin.json'),
-  path.join(rootDir, 'claude-mem-grok-bot', '.cursor-plugin', 'plugin.json'),
-];
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -132,8 +126,6 @@ function main() {
     claudeMarketplacePath,
     grokPluginPath,
     dshPackagePath,
-    openClawPluginPath,
-    ...cursorPluginPaths,
   ]) {
     if (!fs.existsSync(filePath)) {
       console.error(`Missing required file: ${filePath}`);
@@ -152,8 +144,6 @@ function main() {
   const claudeMarketplace = readJson(claudeMarketplacePath);
   const grokPlugin = readJson(grokPluginPath);
   const dshPackage = readJson(dshPackagePath);
-  const openClawPlugin = readJson(openClawPluginPath);
-  const cursorPlugins = cursorPluginPaths.map(readJson);
 
   writeJson(codexPluginPath, syncCodexPlugin(codexPlugin, pkg));
   writeJson(bundledCodexPluginPath, syncCodexPlugin(bundledCodexPlugin, pkg));
@@ -165,8 +155,6 @@ function main() {
   writeJson(claudeMarketplacePath, syncClaudeMarketplace(claudeMarketplace, pkg));
   writeJson(grokPluginPath, syncVersionOnly(grokPlugin, pkg));
   writeJson(dshPackagePath, syncVersionOnly(dshPackage, pkg));
-  writeJson(openClawPluginPath, syncVersionOnly(openClawPlugin, pkg));
-  cursorPluginPaths.forEach((filePath, index) => writeJson(filePath, syncCursorPlugin(cursorPlugins[index], pkg)));
 
   console.log('✓ Synced plugin manifests from package.json');
 }

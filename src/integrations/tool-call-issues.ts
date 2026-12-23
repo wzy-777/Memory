@@ -1,8 +1,8 @@
 /**
- * Pure, zero-I/O tool-error qualification across OpenCode, Pi, and DeepSeek Harness.
+ * Pure, zero-I/O tool-error qualification across OpenCode and DeepSeek Harness.
  *
- * Every parser stops before echoed argument payloads (`Arguments provided:` /
- * `Received arguments:`) and selects at most one host format per message.
+ * Every parser stops before echoed argument payloads (`Arguments provided:`)
+ * and selects at most one host format per message.
  */
 import { retainTextHeadTail } from '../shared/text-truncation.js';
 
@@ -26,14 +26,11 @@ export const MAX_VALIDATION_ISSUES = 5;
 // 120 matches the guidance module's MAX_DESCRIPTION_CHARS.
 export const MAX_VALIDATION_PATH_CHARS = 120;
 export const MAX_VALIDATION_MESSAGE_CHARS = 200;
-// Parity with the Pi extension's existing `text.slice(0, 100_000)` on stored
-// tool results, now shared by Pi, DSH and the DSH plugin.
+// Bounded stored error text for DSH and the DSH plugin.
 export const MAX_TOOL_ERROR_CHARS = 100_000;
 
 const OPENCODE_HEADER_RE = /^Invalid arguments for tool\b/;
 const OPENCODE_STOP_RE = /^(Arguments provided:|Update the arguments and call the tool again\.)\s*$/;
-const PI_HEADER_RE = /^Validation failed for tool "[^"]+":\s*$/;
-const PI_ARGS_STOP_RE = /^Received arguments:\s*$/;
 const DSH_HEADER_RE = /^(?:Error: )?invalid arguments: /;
 
 function normalizeDshPath(raw: string): string {
@@ -90,21 +87,6 @@ function parseOpenCodeIssues(lines: string[], headerIndex: number): ValidationIs
   return trailer ? [...issues, trailer] : issues;
 }
 
-function parsePiIssues(lines: string[], headerIndex: number): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  for (let i = headerIndex + 1; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (PI_ARGS_STOP_RE.test(line)) break;
-    const detail = /^  - ([^\s:]+): (.+)$/.exec(line);
-    if (!detail) continue;
-    const [, path, rawMessage] = detail;
-    if (issues.length < MAX_VALIDATION_ISSUES) {
-      issues.push({ path, message: rawMessage.trim() });
-    }
-  }
-  return issues;
-}
-
 function parseDshIssues(lines: string[], headerIndex: number): ValidationIssue[] {
   const body = lines[headerIndex].replace(DSH_HEADER_RE, "").trim();
   if (!body) return [];
@@ -132,7 +114,6 @@ interface HostFormatSpec {
 
 const HOST_FORMAT_SPECS: ReadonlyArray<HostFormatSpec> = [
   { header: OPENCODE_HEADER_RE, parse: parseOpenCodeIssues },
-  { header: PI_HEADER_RE, parse: parsePiIssues },
   { header: DSH_HEADER_RE, line0Only: true, parse: parseDshIssues },
 ];
 
@@ -163,19 +144,10 @@ export function boundValidationIssues(issues: readonly ValidationIssue[]): Valid
   return bounded;
 }
 
-export function stripValidationArgumentsBlock(message: string): string {
-  const lines = message.split(/\r?\n/);
-  const headerIdx = lines.findIndex((line) => PI_HEADER_RE.test(line));
-  if (headerIdx === -1) return message;
-  const argsIdx = lines.findIndex((line, index) => index > headerIdx && PI_ARGS_STOP_RE.test(line));
-  if (argsIdx === -1) return message;
-  return lines.slice(0, argsIdx).join("\n").trimEnd();
-}
-
 export function buildQualifiedToolError(rawText: string, maxChars = MAX_TOOL_ERROR_CHARS): QualifiedToolError {
   // Whole code points only: the cut is stored as the observation's tool response,
   // and a lone surrogate has no UTF-8 form, so it lands as U+FFFD.
-  const error = retainTextHeadTail(stripValidationArgumentsBlock(rawText), maxChars, 0).head;
+  const error = retainTextHeadTail(rawText, maxChars, 0).head;
   const issues = boundValidationIssues(parseValidationIssues(error));
   return issues.length > 0
     ? { is_error: true, error, validationIssues: issues }

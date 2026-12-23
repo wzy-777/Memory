@@ -144,7 +144,6 @@ and call the installed LangGraph and MCP adapter. They need Bun and Node.js:
 
 ```bash
 (
-  unset CLAUDE_MEM_CLOUD_SYNC_TOKEN CLAUDE_MEM_CLOUD_SYNC_USER_ID CLAUDE_MEM_CLOUD_SYNC_HUB_URL
   export CLAUDE_MEM_MEDIA_CAPTURE_ENABLED=false
   python examples/langgraph/test_workflow.py
 )
@@ -153,7 +152,7 @@ and call the installed LangGraph and MCP adapter. They need Bun and Node.js:
 This verification uses fresh worker settings and a restricted child-process
 environment. It imports the shipped `WorkerService` and calls `start()` directly,
 so the CLI startup path does not run host hook-configuration repairs. The
-subshell also clears inherited cloud-sync credentials; it does not change your
+subshell also clears inherited credentials; it does not change your
 normal worker's settings or saved memory.
 
 The verified run passed eight checks: recall and save with repeat deduplication,
@@ -172,8 +171,8 @@ any SQLite observation.
 The project, explicit query, selected ID, note, and provenance metadata are sent
 to the local worker.
 The recalled text is returned to the Python application. This example sends
-nothing to a model. Existing worker settings still govern any enabled cloud sync
-or exports of saved notes. If you add a model or framework tracing to your own
+nothing to a model. Existing worker settings still govern any
+exports of saved notes. If you add a model or framework tracing to your own
 application, review where that application sends recalled text.
 
 Do not put credentials in a note or use this example as an automatic capture

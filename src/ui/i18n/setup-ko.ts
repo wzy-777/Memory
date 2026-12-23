@@ -434,4 +434,7 @@ export const setupKo: Record<string, string> = {
   "Work & evidence": "작업 및 근거",
   "Find a focus area…": "집중 영역 찾기…",
   "No focus areas match your search.": "검색과 일치하는 집중 영역이 없습니다.",
+  'Choose where your memory lives': '메모리를 저장할 위치 선택',
+  'Choose where to store your memory': '메모리를 저장할 위치 선택',
+  'Saves on this computer.': '이 컴퓨터에 저장됩니다.',
 };

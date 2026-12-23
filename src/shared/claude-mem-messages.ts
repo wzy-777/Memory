@@ -7,8 +7,7 @@ import { DB_FILENAME, resolveDataDir } from './paths.js';
 import { isWelcomeHintEnabled } from './welcome-hint-setting.js';
 
 type MessageSettings = Pick<SettingsDefaults,
-  'CLAUDE_MEM_WELCOME_HINT_ENABLED' | 'CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT' | 'CLAUDE_MEM_PRO_PLAN'
-  | 'CLAUDE_MEM_CLOUD_SYNC_HUB_URL' | 'CLAUDE_MEM_CLOUD_SYNC_TOKEN' | 'CLAUDE_MEM_TEAMBRAIN_URL'>;
+  'CLAUDE_MEM_WELCOME_HINT_ENABLED' | 'CLAUDE_MEM_CONTEXT_SHOW_TERMINAL_OUTPUT'>;
 
 interface ClaudeMemMessage {
   readonly id: string;
@@ -18,16 +17,7 @@ interface ClaudeMemMessage {
 }
 
 // First-party messages travel with the release. Keep ids stable across updates.
-const messages: readonly ClaudeMemMessage[] = [{
-  id: 'holiday-cloud-sync-2026',
-  publishedAt: '2026-11-25T09:00:00Z',
-  text: '🎁 Holiday gift for Claude-Mem users: Get 30 days of Cloud Sync and the remote Work Viewer free. No credit card required. https://cmem.ai/sync?utm_source=holiday_startup&utm_campaign=holiday_cloud_sync',
-  eligible: settings => {
-    const plan = settings.CLAUDE_MEM_PRO_PLAN?.trim();
-    return (!plan || plan === 'none') && !settings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL?.trim()
-      && !settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN?.trim() && !settings.CLAUDE_MEM_TEAMBRAIN_URL?.trim();
-  },
-}];
+const messages: readonly ClaudeMemMessage[] = [];
 
 export function formatClaudeMemMessage(message: ClaudeMemMessage): string {
   return [
@@ -81,7 +71,6 @@ export function nextClaudeMemMessage(
   input: NormalizedHookInput, settings: MessageSettings, dataDir = resolveDataDir(), env = process.env,
   catalog: readonly ClaudeMemMessage[] = messages,
 ): ClaudeMemMessage | undefined {
-  if (input.platform === 'cursor' || input.platform === 'windsurf') return;
   if (input.sessionSource !== 'startup' || input.agentId || input.agentType
       || (input.hookEventName && input.hookEventName !== 'SessionStart')) return;
   if (/^(true|1)$/i.test(env.CI ?? '') || env.CLAUDE_CODE_ENTRYPOINT?.startsWith('sdk-')) return;

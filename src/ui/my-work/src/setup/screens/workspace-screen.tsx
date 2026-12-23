@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { interpolate, useI18n } from '@/lib/i18n'
 import { uiMessage, renderUiMessage, type UiMessage } from '../../../../ui-message'
 import { toSetupFailure, type MemoryResult, type SetupFailure, type SetupSource } from '../setup-data'
-import type { MemoryBranch } from '../setup-flow'
 import { keptNoteText } from '../setup-search'
 import { capText, prefersReducedMotion } from '../format'
 import { HandoffNote, type useHandoffDraft } from './handoff-note'
@@ -68,8 +67,7 @@ function ResultCard({ record, note, onDiscard, onKeep, onEdit, onSave }: { recor
  * Step 8, "What's next?" (PROTO #route-workspace, D7). Suggestion chips come from the person's own goals and open asks.
  * Results stack as cards: Discard hides one, Keep as note makes an editable copy; the source memory never changes.
  */
-export function WorkspaceScreen({ suggestions, branch, handoff, saveHandoff, back, search, keepNote, forgetNote, onContinue }: {
-  branch?: MemoryBranch
+export function WorkspaceScreen({ suggestions, handoff, saveHandoff, back, search, keepNote, forgetNote, onContinue }: {
   handoff?: ReturnType<typeof useHandoffDraft>
   saveHandoff?: SetupSource['saveHandoff']
   suggestions: string[]; back?: SetupBack | null; search: (query: string) => Promise<MemoryResult[]>; keepNote: (record: MemoryResult, text: string) => Promise<number>
@@ -173,7 +171,7 @@ export function WorkspaceScreen({ suggestions, branch, handoff, saveHandoff, bac
           </div>
         </section>
       )}
-      {branch && handoff && saveHandoff && <HandoffNote handoff={handoff} branch={branch} save={saveHandoff} saving={savingHandoff} setSaving={setSavingHandoff} />}
+      {handoff && saveHandoff && <HandoffNote handoff={handoff} save={saveHandoff} saving={savingHandoff} setSaving={setSavingHandoff} />}
       <SetupActions back={savingHandoff ? null : back} className="workspace-finish">
         <SetupButton aria-disabled={savingHandoff || undefined} onClick={onContinue}>{t('Open My Work')} <ArrowRightIcon aria-hidden="true" /></SetupButton>
       </SetupActions>

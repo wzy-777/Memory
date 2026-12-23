@@ -55,7 +55,7 @@ const grokBotDetected = () => detectInstalledIDEs().find(ide => ide.id === 'grok
 // /home/box is one of the well-known agent data folders, and on a Grok Bot host it holds real agent data.
 const boxHasAgentData = existsSync('/home/box/agents') && existsSync('/home/box/agent-transcripts');
 
-it('does not detect or preselect Grok Bot for the ~/.cursor folder that Cursor creates', () => {
+it('does not detect or preselect Grok Bot for a host home folder it does not own', () => {
   withEmptyHome((home, root) => {
     mkdirSync(join(home, '.cursor'));
     // homedir() is fixed when a process starts, so detection runs in a child whose HOME is this home.
@@ -64,7 +64,7 @@ it('does not detect or preselect Grok Bot for the ~/.cursor folder that Cursor c
       `const { detectInstalledIDEs, initialIDESelection } = await import(${JSON.stringify(detection)});`,
       'const detected = detectInstalledIDEs();',
       'const isDetected = id => detected.find(ide => ide.id === id)?.detected;',
-      "console.log(JSON.stringify({ cursor: isDetected('cursor'), grokBot: isDetected('grok-bot'), selected: initialIDESelection(detected) }));",
+      "console.log(JSON.stringify({ grokBot: isDetected('grok-bot'), selected: initialIDESelection(detected) }));",
     ].join('\n');
     const child = Bun.spawnSync([process.execPath, '-e', script], {
       // A GROK_BOT_AGENT_DATA folder that never exists keeps agent data elsewhere on this machine out of the check.
@@ -72,13 +72,12 @@ it('does not detect or preselect Grok Bot for the ~/.cursor folder that Cursor c
     });
     expect(child.exitCode).toBe(0);
     const result = JSON.parse(child.stdout.toString());
-    expect(result.cursor).toBe(true);
     expect(result.grokBot).toBe(false);
     expect(result.selected).not.toContain('grok-bot');
   });
 }, 30_000);
 
-it.skipIf(boxHasAgentData)('detects Grok Bot where its installer finds agent data, on a machine without Cursor', () => {
+it.skipIf(boxHasAgentData)('detects Grok Bot where its installer finds agent data, without other host data', () => {
   withEmptyHome((home, root) => {
     const agentData = join(home, '.grok-bot');
     mkdirSync(agentData);

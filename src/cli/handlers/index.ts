@@ -1,12 +1,10 @@
 
 import type { EventHandler, HookResult, NormalizedHookInput } from '../types.js';
-import { resolveAntigravityPreInvocation } from '../adapters/antigravity-cli.js';
-import { normalizePlatformSource } from '../../shared/platform-source.js';
 import { HOOK_EXIT_CODES } from '../../shared/hook-constants.js';
 import { isWorkerUnavailableError } from '../../shared/worker-utils.js';
 import { logger } from '../../utils/logger.js';
 import { contextHandler } from './context.js';
-import { savedRulesForFiles, sessionInitHandler } from './session-init.js';
+import { sessionInitHandler } from './session-init.js';
 import { hasInjected, markInjected } from '../../shared/kimi-context-gate.js';
 import { CODEX_POST_TOOL_USE_BUDGET_MS, withinHookDeadline } from '../hook-deadline.js';
 import { pendingTimeline } from '../../shared/codex-compaction-gate.js';
@@ -155,45 +153,9 @@ export const observationWithPendingTimelineHandler: EventHandler = {
   }
 };
 
-// Antigravity CLI has no prompt-submit hook, so its PreInvocation, which fires
-// before every model call, is wired to session-init. Only the first call of a
-// user turn records the prompt; a follow-up call after a tool step gets
-// memory search and file-context for the reads in that step.
-export async function runAntigravityPreInvocation(input: NormalizedHookInput): Promise<HookResult> {
-  const resolved = resolveAntigravityPreInvocation(input);
-  if (resolved.submittedPrompt !== null) {
-    return sessionInitHandler.execute(resolved);
-  }
-  const filePaths = (resolved.toolInput as { filePaths?: string[] } | undefined)?.filePaths ?? [];
-  if (!resolved.toolOperations?.length) {
-    return { continue: true, suppressOutput: true, exitCode: HOOK_EXIT_CODES.SUCCESS };
-  }
-  const history = await fileContextHandler.execute(resolved);
-  const historyText = history.hookSpecificOutput?.additionalContext;
-  const rules = await savedRulesForFiles(resolved, filePaths, historyText ? historyText.length + '\n\n'.length : 0);
-  if (!rules) return history;
-  return {
-    ...history,
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      ...history.hookSpecificOutput,
-      additionalContext: [rules, historyText].filter(Boolean).join('\n\n'),
-    },
-  };
-}
-
-export const sessionInitWithAntigravityTurnsHandler: EventHandler = {
-  async execute(input) {
-    if (normalizePlatformSource(input.platform) === 'antigravity-cli') {
-      return runAntigravityPreInvocation(input);
-    }
-    return sessionInitHandler.execute(input);
-  }
-};
-
 const handlers: Record<EventType, EventHandler> = {
   'context': contextHandler,
-  'session-init': sessionInitWithAntigravityTurnsHandler,
+  'session-init': sessionInitHandler,
   'session-init-context': sessionInitContextHandler,
   'observation': observationWithPendingTimelineHandler,
   'summarize': summarizeHandler,

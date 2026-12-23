@@ -37,7 +37,7 @@ export class MemoryRoutes extends BaseRouteHandler {
   private handleSaveMemory = this.wrapHandler(async (req: Request, res: Response): Promise<void> => {
     // An explicit save writes a user-visible memory observation, so other
     // localhost pages may not trigger it. Origin-less clients (the MCP
-    // save_memory tool, Hermes, grok-bot) keep the existing loopback-trust model.
+    // save_memory tool, grok-bot) keep the existing loopback-trust model.
     if (isForeignLoopbackBrowserWrite(req)) {
       res.status(403).json({ error: 'Memory saves from a different localhost origin are not allowed' });
       return;

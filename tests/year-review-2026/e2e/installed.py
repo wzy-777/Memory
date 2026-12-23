@@ -213,7 +213,7 @@ def exercise(archive, root, server, evidence, transfer=None):
         html = report.read_text()
         payload = base64.b64decode(re.search('octet-stream">([^<]+)<',html)[1]).decode()
         model = json.loads(payload)
-        assert model["cloud"] == expected and model["titles"] is titles and not model["sample"]
+        assert "cloud" not in model and model["titles"] is titles and not model["sample"]
         if titles:
             # Only the first, selected decision and last moments may have titles.
             for view in model["views"].values():
@@ -244,32 +244,17 @@ def exercise(archive, root, server, evidence, transfer=None):
     result = run("node", str(binary), "2026", "--no-open")
     assert terminal.as_uri() in result and sha(db) == before_cli
     model = json.loads(base64.b64decode(re.search('octet-stream">([^<]+)<', terminal.read_text())[1]))
-    assert model["views"] == base and not model["titles"] and model["cloud"] == "offer"
+    assert model["views"] == base and not model["titles"] and "cloud" not in model
     assert not any(token in result + json.dumps(model) for token in SENTINELS)
     print("PASS packaged 2026 command • same private recap, strict arguments, no worker", flush=True)
     assert review("titles", "offer", titles=True) == base
-    cfg = data / "settings.json"
-    local = json.loads(cfg.read_text())
-    cfg.write_text(json.dumps({**local,"CLAUDE_MEM_PRO_TRIAL_STATE":"active"}))
-    assert review("trial", "connect", alias=True) == base
-    shutil.copyfile(home / "configured.json", cfg)
-    assert review("waiting", "check") == base
-    if transfer is None:
-        run("bun", "--no-env-file", str(HERE / "profile.mjs"), "sync")
-    else:
-        transfer(home)
-    assert review("connected", "synced") == base
-    review("replica", "none", alias=True, second=True)
-    if evidence:
-        for file in ("receipts.json", "search.json"):
-            shutil.copyfile(home / file, evidence / file)
     # A personal command takes precedence. The plugin remains explicitly addressable.
     personal = config / SKILL
     personal.mkdir(parents=True)
     (personal / "SKILL.md").write_text('---\nname: "2026"\ndescription: Fixture command\n---\nPERSONAL-COMMAND-MARKER')
     invoke("/2026")
     assert server.personal
-    assert review("qualified", "synced", alias=True) == base
+    assert review("qualified", "offer", alias=True) == base
     assert not server.personal
     print("PASS personal command retained, qualified alias works, replay-safe search and receipt verified")
 

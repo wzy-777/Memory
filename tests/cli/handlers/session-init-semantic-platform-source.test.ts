@@ -47,9 +47,9 @@ describe('sessionInitHandler semantic injection platform source', () => {
         });
 
         const submit = (prompt: string) => sessionInitHandler.execute({
-          sessionId: 'shared', cwd: '/tmp/semantic-test', platform: runtime === 'server' ? 'cursor' : 'codex-cli', prompt,
+          sessionId: 'shared', cwd: '/tmp/semantic-test', platform: runtime === 'server' ? 'devin' : 'codex-cli', prompt,
         });
-        const source = runtime === 'server' ? 'cursor' : 'codex';
+        const source = runtime === 'server' ? 'devin' : 'codex';
         const hidden = '<private>hidden text</private><claude-mem-context>previous note</claude-mem-context>';
         const visible = 'a'.repeat(SEMANTIC_CONTEXT_MIN_QUERY_CHARS);
         await submit(hidden);
@@ -62,10 +62,6 @@ describe('sessionInitHandler semantic injection platform source', () => {
         if (sharing) expect(searches[0]).not.toHaveProperty('platformSource');
         else expect(searches[0].platformSource).toBe(source);
         expect(result.hookSpecificOutput?.additionalContext).toBe('matched');
-        // An Antigravity turn with any private block stays out of semantic search entirely (#7262).
-        await sessionInitHandler.execute({ sessionId: 'agy-private', cwd: '/tmp/semantic-test', platform: 'agy', prompt: visible + hidden });
-        expect(searches).toHaveLength(1);
-
         // The default adds nothing to a prompt; 'auto' is opt-in.
         mode = SettingsDefaultsManager.getAllDefaults().CLAUDE_MEM_SEMANTIC_INJECT;
         await submit('Use the schema we agreed on.');

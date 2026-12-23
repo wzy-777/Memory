@@ -27,8 +27,8 @@ describe('the worker version read', () => {
     const long = await readWorkerVersion(answer(200, page))
     assert.equal(long.state === 'failed' ? long.cause : '', `The worker answered 200 without a version: ${page}`)
   })
-  it('is read where the page reads a worker, and not on cmem.ai, whose page carries its owner meta and runs no worker', () => {
+  it('is read on the local page this computer serves', () => {
     assert.equal(workerVersionReadHere(null), true)
-    assert.equal(workerVersionReadHere('owner-id'), false)
+    assert.equal(workerVersionReadHere(), true)
   })
 })

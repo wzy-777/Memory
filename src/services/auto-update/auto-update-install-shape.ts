@@ -15,7 +15,7 @@
  *  - The marketplace copy exists but has no plugin/scripts/worker-service.cjs.
  *    The installer removes and recopies plugin/ there
  *    (install.ts copyPluginToMarketplace), and that is the script the
- *    resolver, the installer's worker start, Pi and DSH start.
+ *    resolver, the installer's worker start, and DSH start.
  *
  * Its own module with only node and the light Claude Code paths beneath it,
  * so the launcher (plain node, a small bundle) can include it.

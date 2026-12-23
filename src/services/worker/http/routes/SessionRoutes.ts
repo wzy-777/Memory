@@ -25,8 +25,6 @@ import { parseRulesInjectMode } from '../../../../shared/rules-inject-mode.js';
 import { SettingsDefaultsManager } from '../../../../shared/SettingsDefaultsManager.js';
 import { isObserverCaptureEnabled } from '../../../../shared/observer-capture.js';
 import { USER_SETTINGS_PATH, ensureObserverSessionsDir } from '../../../../shared/paths.js';
-import { takeTeamAppAsks } from '../../../../shared/team-apps.js';
-import { teamBrainConnection } from '../../../../shared/teambrain.js';
 import { getProjectContext, isProjectKeySource } from '../../../../utils/project-name.js';
 import { isProjectExcluded } from '../../../../utils/project-filter.js';
 import { startGeneratorWithProvider } from '../../session/GeneratorRunner.js';
@@ -102,7 +100,7 @@ function applyObserverSelection(
 // from a different local port may not call them. Origin-less callers (hooks,
 // the CLI, curl) pass. There is deliberately no requireLocalhost here: remote
 // capture (docs/remote-worker-capture.md), Docker bridge clients and the
-// OpenCode/Pi/DSH integrations call these routes from non-loopback peers, and
+// OpenCode/DSH integrations call these routes from non-loopback peers, and
 // non-loopback writes are governed by the remote read-only guard instead.
 function rejectForeignLoopbackBrowserWrite(req: Request, res: Response, next: () => void): void {
   if (isForeignLoopbackBrowserWrite(req)) {
@@ -1344,11 +1342,6 @@ export class SessionRoutes extends BaseRouteHandler {
       sessionDbId, promptNumber, role: 'user', text: cleanedPrompt,
     });
 
-    // Fire-and-forget cloud sync nudge, beside the write itself so every
-    // saved prompt nudges — including cursor sessions, which skip the
-    // non-cursor branch below entirely.
-    this.dbManager.getCloudSync()?.notify();
-
     const contextInjected = this.sessionManager.getSession(sessionDbId) !== undefined;
 
     logger.debug('SESSION', 'User prompt saved', {
@@ -1357,63 +1350,39 @@ export class SessionRoutes extends BaseRouteHandler {
       contextInjected
     });
 
-    const observerSession = platformSource === 'cursor'
-      ? undefined
-      : this.sessionManager.initializeSession(sessionDbId, sdkPrompt, promptNumber, project);
-    if (observerSession) {
-      if (observerClaudeConfigDir !== undefined) {
-        observerSession.observerClaudeConfigDir = observerClaudeConfigDir;
-      }
-      // Only a prompt that carried a model changes the choice: the host's model read is best-effort (V2 gives it
-      // 250 ms), so a prompt without one is a missed read, not a session that went back to the configured model.
-      // A provider is stored only with the model that arrived with it: an
-      // unchanged model keeps the provider that already translates it, a new
-      // model carries its own provider or none.
-      applyObserverSelection(observerSession, observerModel, observerProvider);
-      // Each prompt re-reads .claude-mem.json, so editing or removing the file
-      // takes effect on the next prompt, at the generator's next boundary.
-      this.sessionManager.setSessionMode(sessionDbId, projectMode, 'project');
+    const observerSession = this.sessionManager.initializeSession(sessionDbId, sdkPrompt, promptNumber, project);
+    if (observerClaudeConfigDir !== undefined) {
+      observerSession.observerClaudeConfigDir = observerClaudeConfigDir;
     }
+    // Only a prompt that carried a model changes the choice: the host's model read is best-effort (V2 gives it
+    // 250 ms), so a prompt without one is a missed read, not a session that went back to the configured model.
+    // A provider is stored only with the model that arrived with it: an
+    // unchanged model keeps the provider that already translates it, a new
+    // model carries its own provider or none.
+    applyObserverSelection(observerSession, observerModel, observerProvider);
+    // Each prompt re-reads .claude-mem.json, so editing or removing the file
+    // takes effect on the next prompt, at the generator's next boundary.
+    this.sessionManager.setSessionMode(sessionDbId, projectMode, 'project');
 
     // The row this request saved, by id. A newest-by-timestamp lookup can
     // return a neighbouring turn saved in the same millisecond.
     const savedUserPrompt = store.getUserPromptById(savedUserPromptId);
 
     if (savedUserPrompt) {
-      if (observerSession) {
-        this.eventBroadcaster.broadcastNewPrompt({
-          id: savedUserPrompt.id,
-          content_session_id: savedUserPrompt.content_session_id,
-          project: savedUserPrompt.project,
-          platform_source: savedUserPrompt.platform_source,
-          prompt_number: savedUserPrompt.prompt_number,
-          prompt_text: savedUserPrompt.prompt_text,
-          created_at_epoch: savedUserPrompt.created_at_epoch
-        });
-      }
+      this.eventBroadcaster.broadcastNewPrompt({
+        id: savedUserPrompt.id,
+        content_session_id: savedUserPrompt.content_session_id,
+        project: savedUserPrompt.project,
+        platform_source: savedUserPrompt.platform_source,
+        prompt_number: savedUserPrompt.prompt_number,
+        prompt_text: savedUserPrompt.prompt_text,
+        created_at_epoch: savedUserPrompt.created_at_epoch
+      });
     }
 
-    if (observerSession) {
-      await this.ensureGeneratorRunning(sessionDbId, 'init');
+    await this.ensureGeneratorRunning(sessionDbId, 'init');
 
-      this.eventBroadcaster.broadcastSessionStarted(sessionDbId, observerSession.project);
-    } else {
-      // Cursor creates its observer lazily, but accepted prompts still update an existing session.
-      if (this.sessionManager.getSession(sessionDbId)) {
-        const session = this.sessionManager.initializeSession(sessionDbId, sdkPrompt, promptNumber, project);
-        if (observerClaudeConfigDir !== undefined) {
-          session.observerClaudeConfigDir = observerClaudeConfigDir;
-        }
-        // Same pair rule as the OpenCode branch: an unchanged model keeps its
-        // provider, a new model carries its own provider or none.
-        applyObserverSelection(session, observerModel, observerProvider);
-      }
-      // With or without a live session: before one exists the manager
-      // remembers (or forgets) the project's mode for when Cursor's first
-      // observation creates it.
-      this.sessionManager.setSessionMode(sessionDbId, projectMode, 'project');
-      logger.debug('HTTP', 'session-init: Skipping SDK agent init for Cursor platform', { sessionDbId, promptNumber });
-    }
+    this.eventBroadcaster.broadcastSessionStarted(sessionDbId, observerSession.project);
 
     res.json({
       sessionDbId,
@@ -1423,17 +1392,9 @@ export class SessionRoutes extends BaseRouteHandler {
         store.getPromptNumberFromUserPrompts(contentSessionId, sessionDbId) === promptNumber
         && (this.sessionManager.getSession(sessionDbId)?.lastPromptNumber ?? promptNumber) === promptNumber } : {}),
       contextInjected,
-      ...this.teamAppAsks(req.body.canNotify === true, project),
       status: 'initialized'
     });
   });
-
-  /** Connected apps first used in a folder this install shares with a TeamBrain, each returned once. */
-  private teamAppAsks(canNotify: boolean, project: string): { teamAppAsks?: string[] } {
-    if (!canNotify || !teamBrainConnection(SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH))) return {};
-    const teamAppAsks = takeTeamAppAsks(project);
-    return teamAppAsks.length > 0 ? { teamAppAsks } : {};
-  }
 
   private async applyTierRouting(session: NonNullable<ReturnType<typeof this.sessionManager.getSession>>): Promise<void> {
     const settings = SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH);

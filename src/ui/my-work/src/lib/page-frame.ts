@@ -11,9 +11,9 @@ export type PageColumn = 'page' | 'compact' | 'reading'
 
 /**
  * `column`: the column the page sits in when it is not the whole page (Requests, Suggested, Past focus, My Rules, Find
- * work, Workspace and Machine and sync are compact; Build story is a reading page). `reviewLine`: the failure line goes under
+ * work and Workspace are compact; Build story is a reading page). `reviewLine`: the failure line goes under
  * the title when the last review failed (components/review-failed-line.tsx), on the pages that showed the refresh banner
- * before it (a focus area's page draws it in its own header); Machine and sync shows the review itself. `crumb`: the page
+ * before it (a focus area's page draws it in its own header). `crumb`: the page
  * it was reached from, over its title; `groupedCrumb`: the same while the page is grouped (`?by=`: Requests by agent is
  * reached from Requests' list, Codex's by-agent page). `headingFocusTarget`: the h1 is the view's heading, where focus
  * goes when what had it leaves the page (components/app-shell.tsx ShellFrame); a focus area's page (`work` with an
@@ -33,7 +33,6 @@ export const PAGE_FRAME: Record<Section, PageFrame> = {
   find: { column: 'compact' },
   workspace: { column: 'compact' },
   machine: { column: 'compact', crumb: 'workspace' },
-  teambrain: { column: 'compact', crumb: 'workspace' },
 }
 
 /** The crumb over a page's title: its own, or while it is grouped its grouped one; none on most pages. */

@@ -55,7 +55,7 @@ it('restores historical titles locally without adding sync operations', () => {
   const source = new SessionStore(':memory:');
   const target = new SessionStore(':memory:');
   try {
-    const id = source.createSDKSession('content', 'app', 'prompt', 'Older backup name', 'cursor');
+    const id = source.createSDKSession('content', 'app', 'prompt', 'Older backup name', 'claude');
     source.updateMemorySessionId(id, 'memory');
     const [exported] = source.getSdkSessionsBySessionIds(['memory']);
     const imported = target.importSdkSession(exported);
@@ -63,9 +63,9 @@ it('restores historical titles locally without adding sync operations', () => {
     const queued = target.db.query('SELECT op_uuid, rev, body FROM sync_outbox').all();
     expect(target.getSessionById(imported.id)?.custom_title).toBe('Older backup name');
     expect(queued).toHaveLength(0);
-    // Explicitly creating a titled session remains a current sync mutation.
-    target.createSDKSession('new-content', 'app', 'prompt', 'New chosen name', 'cursor');
-    expect(target.db.query('SELECT count(*) AS n FROM sync_outbox').get()).toEqual({ n: 1 });
+    const fresh = target.createSDKSession('new-content', 'app', 'prompt', 'New chosen name', 'claude');
+    expect(target.getSessionById(fresh)?.custom_title).toBe('New chosen name');
+    expect(target.db.query('SELECT count(*) AS n FROM sync_outbox').get()).toEqual({ n: 0 });
   } finally {
     source.close();
     target.close();

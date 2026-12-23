@@ -57,8 +57,6 @@ ${styleText('bold', 'Year in Review')} (requires Bun and local Claude-Mem histor
   ${styleText('cyan', 'npx claude-mem@latest 2026')}         Watch your 2026 recap and share a card
 
 ${styleText('bold', 'Runtime Commands')} (requires Bun, delegates to installed plugin):
-  ${styleText('cyan', 'npx claude-mem sync connect --account <account-id>')}   Connect an installed computer without importing history
-  ${styleText('cyan', 'npx claude-mem sync setup')}           Connect your existing Cloud Sync account and import this workspace's last 30 days of prompts
   ${styleText('cyan', 'npx claude-mem start')}                Start worker service
   ${styleText('cyan', 'npx claude-mem stop')}                 Stop worker service
   ${styleText('cyan', 'npx claude-mem restart')}              Restart worker service
@@ -76,11 +74,10 @@ ${styleText('bold', 'Runtime Commands')} (requires Bun, delegates to installed p
   ${styleText('cyan', 'npx claude-mem worker start|stop|restart|status')}    Worker compatibility aliases
   ${styleText('cyan', 'npx claude-mem search <query>')}       Search observations
   ${styleText('cyan', 'npx claude-mem mcp')}                    Start the stdio MCP server
-  ${styleText('cyan', 'npx claude-mem hook cursor <event>')}    Run Cursor hook forwarding
   ${styleText('cyan', 'npx claude-mem adopt [--dry-run] [--branch <name>]')}    Stamp merged worktrees into parent project
   ${styleText('cyan', 'npx claude-mem cleanup [--dry-run]')}    Run one-time v12.4.3 pollution cleanup (or preview counts)
   ${styleText('cyan', 'npx claude-mem cleanup --chroma')}       Remove the old search index after confirmation (or use --yes)
-  ${styleText('cyan', 'npx claude-mem project merge <from> <into> [--dry-run]')}    Fold one project's memory into another (non-destructive, syncs)
+  ${styleText('cyan', 'npx claude-mem project merge <from> <into> [--dry-run]')}    Fold one project's memory into another (non-destructive)
   ${styleText('cyan', 'npx claude-mem backup run|status|list')}   Manage local DB snapshots
   ${styleText('cyan', 'npx claude-mem restore <file>')}       Restore the DB from a snapshot
   ${styleText('cyan', 'npx claude-mem import chats --workspace | <file or folder> [--apply]')}    Preview or replay the last 30 days of chat history into dated observations
@@ -91,33 +88,21 @@ ${styleText('bold', 'Runtime Commands')} (requires Bun, delegates to installed p
   ${styleText('cyan', 'npx claude-mem observer dream --project NAME --question TEXT [--dynamic] [--apply]')}   Preview matching transcript events or re-observe locally with Ollama. See --help for turn ranges and saving
   ${styleText('cyan', 'npx claude-mem transcript watch [--config <path>]')}     Start transcript watcher
   ${styleText('cyan', 'npx claude-mem memory ingest [--source <dir> | --all] [--dry-run] [--require-cwd]')}   Import Claude Code auto-memory notes as observations
-  ${styleText('cyan', 'npx claude-mem antigravity-cli install|status|uninstall')}   Manage Antigravity CLI hooks + MCP config
   ${styleText('cyan', 'npx claude-mem kimi install|status|uninstall')}   Manage Kimi Code CLI hooks + MCP config
-  ${styleText('cyan', 'npx claude-mem hermes install --mcp-only --project-cwd <absolute-directory>')}   Connect Hermes MCP without selecting a memory provider
-  ${styleText('cyan', 'npx claude-mem hermes status')}   Inspect the selected Hermes profile, provider, and MCP registration
-  ${styleText('cyan', 'npx claude-mem hermes uninstall')}   Remove the owned Hermes integration; keep other settings and memories
   ${styleText('cyan', 'npx claude-mem imessage setup')}       Connect a Photon iMessage line for the group chat observer
   ${styleText('cyan', 'npx claude-mem imessage observe')}     Turn every group chat the line is in into Claude-Mem observations (one project per chat)
   ${styleText('cyan', 'npx claude-mem imessage mac chats')}   List the chats on this Mac; the Claude-Mem Messages app picks which ones to observe
   ${styleText('cyan', 'npx claude-mem gbrain import [--apply] [--limit N | --all]')}   Preview, then send new or changed GBrain pages as observations in the gbrain project (one observer call per page)
   ${styleText('cyan', 'npx claude-mem aider install|status|uninstall|sync')}   Manage Aider file-based context
   ${styleText('cyan', 'npx claude-mem gemini install|status|uninstall')}   Manage Gemini CLI capture hooks
-  ${styleText('cyan', 'npx claude-mem devin connect')}      Connect a Devin cloud organization and its Bots
   ${styleText('cyan', 'npx claude-mem devin install|status|uninstall')}   Manage Devin CLI / Devin Desktop hooks + MCP
-  ${styleText('cyan', 'npx claude-mem cursor install|status|uninstall')}  Manage automatic recall in the current Cursor checkout
   ${styleText('cyan', 'npx claude-mem zcode install|status|uninstall')}   Manage ZCode hooks + MCP
   ${styleText('cyan', 'npx claude-mem kiro install|status|uninstall')}   Manage Kiro IDE hooks + MCP
   ${styleText('cyan', 'npx claude-mem mcode install|status|uninstall')}   Manage MiniMax Code hooks + MCP
   ${styleText('cyan', 'npx claude-mem muse-code install|status|uninstall')}   Manage Muse Code hooks + MCP
   ${styleText('cyan', 'npx claude-mem atomcode install|status|uninstall')}   Manage AtomCode hooks + MCP
   ${styleText('cyan', 'npx claude-mem t3code status|uninstall [--settings <path>]')}   Inspect or disable T3 Code provider plugins
-  ${styleText('cyan', 'npx claude-mem pi install|status|uninstall')}   Manage the native Pi extension
-  ${styleText('cyan', 'npx claude-mem grok install|status|uninstall')}   Load recalled memory into Grok Build sessions (current folder)
-
-${styleText('bold', 'TeamBrain')} (one shared brain for your team; your own memory stays private):
-  ${styleText('cyan', 'npx claude-mem teambrain start')}                Create a team on cmem.ai
-  ${styleText('cyan', 'npx claude-mem teambrain join <invite-link>')}   Join a team, then choose which projects to share
-  ${styleText('cyan', 'npx claude-mem teambrain status|share|leave')}   Check your teams, change what you share, or leave
+  ${styleText('cyan', 'npx claude-mem grok bot-status [--agent <bot-id>]')}   Check the Grok Bot transcript watch connection
 
 ${styleText('bold', 'Claude Code Hooks')}:
   Each hook runs ${styleText('cyan', 'claude-mem hook claude-code <event>')} directly, with no shell.
@@ -127,8 +112,8 @@ ${styleText('bold', 'Claude Code Hooks')}:
   restart your terminal or IDE, then check ${styleText('cyan', 'npx claude-mem doctor')}.
 
 ${styleText('bold', 'Agent IDs')} (for --ide):
-  claude-code, cursor, grok-bot, opencode, openclaw, omp, hermes, pi, dsh,
-  windsurf, codex-cli, t3code (aliases: t3, t3-code), kimi, devin, copilot-cli, copilot-vscode, junie, antigravity, goose,
+  claude-code, grok-bot, opencode, dsh,
+  codex-cli, t3code (aliases: t3, t3-code), kimi, devin, copilot-cli, copilot-vscode, junie, goose,
   roo-code, warp, zed, amp, zcode, kiro, mcode, muse-code, atomcode
 `);
 }
@@ -202,14 +187,14 @@ function parseInstallOptions(argv: string[]): InstallOptions {
 }
 
 // Handle help before running commands that would otherwise ignore or reject it,
-// including after a verb (`kimi uninstall --help`). TeamBrain prints its own
-// help, and search accepts a free-form query that can contain either help flag.
+// including after a verb (`kimi uninstall --help`). Search accepts a free-form
+// query that can contain either help flag.
 const HELP_AWARE_COMMANDS = new Set([
   '', 'install', 'update', 'upgrade', 'uninstall', 'remove', 'repair', 'prune',
   'start', 'stop', 'restart', 'status', 'doctor', 'connection', 'mcp', 'hook',
   'adopt', 'cleanup', 'work-state',
   'memory', 'import', 'telemetry', 'project', 'backup', 'restore', 'server', 'worker', 'transcript',
-  'gemini', 'kimi', 'hermes', 'imessage', 'gbrain', 'aider', 'devin', 'cursor', 'zcode', 'kiro', 'mcode', 'muse-code', 'atomcode', 'antigravity-cli', 'pi', 't3code', 't3-code', 't3', 'grok',
+  'gemini', 'kimi', 'imessage', 'gbrain', 'aider', 'devin', 'zcode', 'kiro', 'mcode', 'muse-code', 'atomcode', 't3code', 't3-code', 't3', 'grok',
 ]);
 
 async function main(): Promise<void> {
@@ -240,11 +225,6 @@ async function main(): Promise<void> {
 async function runCommand(): Promise<void> {
   // `uninstall --help` must show help, not run the uninstall.
   if (HELP_AWARE_COMMANDS.has(command) && args.slice(1).some((arg) => arg === '--help' || arg === '-h')) {
-    if (command === 'devin' && args[1]?.toLowerCase() === 'connect') {
-      const { DEVIN_CONNECT_HELP } = await import('./commands/devin-connect.js');
-      console.log(DEVIN_CONNECT_HELP);
-      return;
-    }
     if (command === 'gbrain') {
       const { GBRAIN_USAGE } = await import('./commands/gbrain.js');
       console.log(GBRAIN_USAGE);
@@ -258,11 +238,6 @@ async function runCommand(): Promise<void> {
     case 'messages': {
       const { runMessagesCommand } = await import('../cli/messages-command.js');
       process.exitCode = runMessagesCommand(args.slice(1));
-      break;
-    }
-    case 'sync': {
-      const { runSyncCommand } = await import('./commands/sync-setup.js');
-      process.exitCode = await runSyncCommand(args.slice(1));
       break;
     }
     case 'work-state': {
@@ -379,24 +354,9 @@ async function runCommand(): Promise<void> {
       break;
     }
 
-    case 'teambrain': {
-      const { runTeamBrainCommand } = await import('./commands/teambrain.js');
-      process.exitCode = await runTeamBrainCommand(args.slice(1));
-      break;
-    }
-
     case 'server': {
       const { runServerCommand } = await import('./commands/server.js');
       await runServerCommand(args.slice(1));
-      break;
-    }
-
-    case 'antigravity-cli': {
-      const { handleAntigravityCliCommand } = await import('../services/integrations/AntigravityCliHooksInstaller.js');
-      const exitCode = await handleAntigravityCliCommand(args[1]?.toLowerCase(), args.slice(2));
-      if (typeof exitCode === 'number') {
-        process.exit(exitCode);
-      }
       break;
     }
 
@@ -414,16 +374,6 @@ async function runCommand(): Promise<void> {
       break;
     }
 
-    case 'pi': {
-      const { installPiExtension, uninstallPiExtension, piExtensionStatus } = await import('../services/integrations/PiInstaller.js');
-      const action = args[1]?.toLowerCase();
-      const code = action === 'install' ? installPiExtension()
-        : action === 'uninstall' ? uninstallPiExtension()
-        : action === 'status' ? piExtensionStatus() : 1;
-      if (!['install', 'uninstall', 'status'].includes(action ?? '')) console.error('Usage: npx claude-mem pi install|status|uninstall');
-      process.exitCode = code;
-      break;
-    }
     case 'gemini': {
       const { handleGeminiCommand } = await import('../services/integrations/GeminiHooksInstaller.js');
       process.exit(await handleGeminiCommand(args[1]?.toLowerCase()));
@@ -434,11 +384,6 @@ async function runCommand(): Promise<void> {
       if (typeof exitCode === 'number') {
         process.exit(exitCode);
       }
-      break;
-    }
-    case 'hermes': {
-      const { runHermesCommand } = await import('./commands/hermes.js');
-      process.exitCode = await runHermesCommand(args[1]?.toLowerCase(), args.slice(2));
       break;
     }
     case 'imessage': {
@@ -459,17 +404,7 @@ async function runCommand(): Promise<void> {
       }
       break;
     }
-    case 'cursor': {
-      const { handleCursorContextCommand } = await import('../services/integrations/CursorHooksInstaller.js');
-      process.exitCode = await handleCursorContextCommand(args[1]?.toLowerCase());
-      break;
-    }
     case 'devin': {
-      if (args[1]?.toLowerCase() === 'connect') {
-        const { runDevinConnect } = await import('./commands/devin-connect.js');
-        process.exitCode = await runDevinConnect(args.slice(2));
-        break;
-      }
       const { handleDevinCommand } = await import('../services/integrations/DevinHooksInstaller.js');
       process.exit(await handleDevinCommand(args[1]?.toLowerCase(), args.slice(2)));
     }
@@ -495,8 +430,15 @@ async function runCommand(): Promise<void> {
     }
 
     case 'grok': {
-      const { handleGrokCommand } = await import('../services/integrations/GrokBuildInstaller.js');
-      process.exit(await handleGrokCommand(args[1]?.toLowerCase(), args.slice(2)));
+      const subcommand = args[1]?.toLowerCase();
+      const rest = args.slice(2);
+      if (subcommand === 'bot-status' && !rest.some(arg => arg === '--help' || arg === '-h')) {
+        const { reportGrokBotStatus } = await import('./commands/grok-bot-status.js');
+        process.exit(await reportGrokBotStatus(rest));
+      }
+      console.log('Usage: claude-mem grok bot-status [--agent <bot-id>] [--config <path>]');
+      process.exitCode = subcommand && !['bot-status', 'help', '--help', '-h'].includes(subcommand) ? 1 : 0;
+      break;
     }
 
     case 'worker': {

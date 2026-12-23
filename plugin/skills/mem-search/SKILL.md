@@ -9,8 +9,8 @@ Search past work across all sessions. Use the original three-step mem-search wor
 
 ## Runtime and Tool Names
 
-The examples below use the local worker tools. Native Pi and DSH integrations
-name the same three steps `mem_search`, `mem_timeline`, and
+The examples below use the local worker tools. The native DSH integration
+names the same three steps `mem_search`, `mem_timeline`, and
 `mem_get_observations`. Native OpenCode uses `claude_mem_search`,
 `claude_mem_timeline`, and `claude_mem_get_observations`. CMEM Pro uses `memory_search`, `timeline`, and
 `get_observations`; use the parameter names advertised by that connection.

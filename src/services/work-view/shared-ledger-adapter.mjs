@@ -7,7 +7,7 @@ import { reduceWorkState } from './work-state-reduce.mjs';
 import { buildSharedProjectionUpdates, applySharedProjection, decorateSharedView, isSharedProjectionValue } from './shared-projection.mjs';
 import { createSharedRecordReader, publishSharedRecords } from './shared-record-store.mjs';
 import { SHARED_WORK_MAX_UPDATES, sharedRecordKey, sharedValueHash, sharedWorkListSql, sharedKindResolvesConflict } from './shared-records.mjs';
-import { canonicalJson } from '../sync/CanonicalContent.js';
+import { canonicalJson } from '../../shared/canonical-content.js';
 import { redactJsonStrings } from '../../utils/redaction.js';
 import { isTransientSqliteBusy } from '../worker/db-init-retry.js';
 

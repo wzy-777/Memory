@@ -255,81 +255,20 @@ var init_settings_document_shape = __esm({
 });
 
 // src/shared/settings-document.ts
-import { existsSync as existsSync2, renameSync as renameSync2 } from "fs";
 function withoutStaleRootCopies(document) {
   if (classifySettingsDocument(document) !== "nested") return document;
   return Object.fromEntries(Object.entries(document).filter(([key]) => !key.startsWith("CLAUDE_MEM_")));
 }
-function cloneDocument(document) {
-  return JSON.parse(JSON.stringify(document));
-}
-function loadDocument(path4) {
-  if (!existsSync2(path4)) return { exists: false };
-  try {
-    const parsed = readJsonFileWithBom(path4);
-    if (!isSettingsRecord(parsed)) return { exists: true, error: new Error("settings.json must contain a JSON object") };
-    return { exists: true, document: parsed };
-  } catch (error62) {
-    return { exists: true, error: error62 };
-  }
-}
-function unusedQuarantinePath(path4) {
-  const base = `${path4}.corrupt-${Date.now()}`;
-  let candidate = base;
-  for (let suffix = 1; existsSync2(candidate); suffix++) candidate = `${base}-${suffix}`;
-  return candidate;
-}
-function updateSettingsDocument(path4, updates, seed = {}, mutate, options = {}) {
-  let loaded = loadDocument(path4);
-  let quarantinedTo;
-  if (loaded.error) {
-    if (!options.quarantineCorrupt) return { status: "refused", error: loaded.error };
-    quarantinedTo = unusedQuarantinePath(path4);
-    try {
-      renameSync2(path4, quarantinedTo);
-    } catch (error62) {
-      return { status: "refused", error: error62 };
-    }
-    loaded = { exists: false };
-  }
-  const cloned = cloneDocument(loaded.document ?? seed);
-  if (!isSettingsRecord(cloned)) return { status: "refused", error: new Error("settings seed must be an object") };
-  const document = withoutStaleRootCopies(cloned);
-  const target = settingsTarget(document);
-  Object.assign(target, updates);
-  mutate?.(target);
-  if (loaded.exists && JSON.stringify(document) === JSON.stringify(loaded.document)) {
-    return { status: "unchanged", document };
-  }
-  try {
-    writeJsonFileAtomic(path4, document, { mode: SETTINGS_FILE_MODE });
-    return { status: loaded.exists ? "updated" : "created", document, quarantinedTo };
-  } catch (error62) {
-    if (quarantinedTo && restoreQuarantined(quarantinedTo, path4)) quarantinedTo = void 0;
-    return { status: "refused", document: loaded.document, error: error62, quarantinedTo };
-  }
-}
-function restoreQuarantined(quarantinedTo, path4) {
-  if (existsSync2(path4)) return false;
-  try {
-    renameSync2(quarantinedTo, path4);
-    return true;
-  } catch {
-    return false;
-  }
-}
-var SETTINGS_FILE_MODE;
 var init_settings_document = __esm({
   "src/shared/settings-document.ts"() {
     "use strict";
     init_atomic_json();
     init_settings_document_shape();
-    SETTINGS_FILE_MODE = 384;
   }
 });
 
 // src/shared/data-dir.ts
-import { existsSync as existsSync3 } from "fs";
+import { existsSync as existsSync2 } from "fs";
 import { homedir as homedir2 } from "os";
 import { join as join3 } from "path";
 function resolveDataDir() {
@@ -339,7 +278,7 @@ function resolveDataDir() {
   const defaultDataDir2 = join3(homedir2(), ".claude-mem");
   const settingsPath = join3(defaultDataDir2, "settings.json");
   try {
-    if (existsSync3(settingsPath)) {
+    if (existsSync2(settingsPath)) {
       const raw = readJsonFileWithBom(settingsPath);
       if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return defaultDataDir2;
       const settings2 = settingsTarget(raw);
@@ -402,7 +341,7 @@ var init_hook_constants = __esm({
 
 // src/shared/install-port.ts
 import { createHash } from "crypto";
-import { existsSync as existsSync4, readFileSync as readFileSync2 } from "fs";
+import { existsSync as existsSync3, readFileSync as readFileSync2 } from "fs";
 import { homedir as homedir3 } from "os";
 import { join as join4, resolve as resolve2, win32 } from "path";
 function defaultDataDir() {
@@ -410,7 +349,7 @@ function defaultDataDir() {
 }
 function readSettings(dataDir) {
   const settingsPath = join4(expandHome(dataDir), "settings.json");
-  if (!existsSync4(settingsPath)) return null;
+  if (!existsSync3(settingsPath)) return null;
   try {
     const document = JSON.parse(readFileSync2(settingsPath, "utf8").replace(/^\uFEFF/, ""));
     const nested = document.env;
@@ -535,8 +474,6 @@ var init_paths = __esm({
       serverPort: () => join5(DATA_DIR, ".server-beta.port"),
       serverRuntime: () => join5(DATA_DIR, ".server-beta.runtime.json"),
       settings: () => join5(DATA_DIR, "settings.json"),
-      // Which connected apps may be part of the folders shared with a TeamBrain (shared/team-apps.ts).
-      teamApps: () => join5(DATA_DIR, "teambrain-apps.json"),
       database: () => join5(DATA_DIR, DB_FILENAME),
       // Automatic snapshot target (BackupManager). Nested under backups/auto so
       // the manager's retention sweep never touches the legacy one-off backups
@@ -558,7 +495,7 @@ var init_paths = __esm({
 });
 
 // src/utils/logger.ts
-import { closeSync as closeSync2, existsSync as existsSync5, fstatSync, mkdirSync as mkdirSync3, openSync as openSync2, statSync as statSync2, writeSync as writeSync2 } from "fs";
+import { closeSync as closeSync2, existsSync as existsSync4, fstatSync, mkdirSync as mkdirSync3, openSync as openSync2, statSync as statSync2, writeSync as writeSync2 } from "fs";
 import { dirname as dirname3, join as join6 } from "path";
 function parseLogLevel(value) {
   const name = (value || "INFO").toString().toUpperCase();
@@ -590,13 +527,11 @@ var init_logger = __esm({
     errorSink = null;
     Logger = class {
       level = null;
-      useColor;
       logFilePath = null;
       logFileInitialized = false;
       logFileDate = null;
       logFd = null;
       constructor() {
-        this.useColor = process.stdout.isTTY ?? false;
       }
       ensureLogFileInitialized() {
         const date6 = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
@@ -607,7 +542,7 @@ var init_logger = __esm({
         this.logFileDate = date6;
         try {
           const logsDir = paths.logsDir();
-          if (!existsSync5(logsDir)) {
+          if (!existsSync4(logsDir)) {
             ensurePrivateDir(logsDir);
           }
           this.logFilePath = join6(logsDir, `claude-mem-${date6}.log`);
@@ -669,7 +604,7 @@ var init_logger = __esm({
         if (this.level === null) {
           try {
             const settingsPath = paths.settings();
-            if (existsSync5(settingsPath)) {
+            if (existsSync4(settingsPath)) {
               const settings2 = settingsTarget(readJsonFileWithBom(settingsPath));
               this.level = parseLogLevel(settings2.CLAUDE_MEM_LOG_LEVEL);
             } else {
@@ -879,7 +814,7 @@ ${err.stack ?? ""}
       }
       error(component, message, context, data) {
         this.log(3 /* ERROR */, component, message, context, data);
-        this.routeErrorToSink(message, context, data);
+        this.routeErrorToSink(data);
       }
       /**
        * Routes a logged Error through the optional error sink (captureException).
@@ -889,7 +824,7 @@ ${err.stack ?? ""}
        * covered too — but it passes the same `data` object, so we de-dupe by only
        * routing from the single `error()` entry point.
        */
-      routeErrorToSink(message, context, data) {
+      routeErrorToSink(data) {
         try {
           if (!errorSink || !(data instanceof Error)) return;
           errorSink(data);
@@ -934,8 +869,8 @@ function normalizeWorkerBaseUrl(raw) {
   }
   return url3.toString().replace(/\/+$/, "");
 }
-function isLoopbackHostname(hostname4) {
-  const host = hostname4.toLowerCase().replace(/^\[|\]$/g, "");
+function isLoopbackHostname(hostname3) {
+  const host = hostname3.toLowerCase().replace(/^\[|\]$/g, "");
   return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127(?:\.\d{1,3}){1,3}$/.test(host);
 }
 var InvalidWorkerUrlError;
@@ -949,14 +884,14 @@ var init_worker_url = __esm({
 });
 
 // src/shared/network-failure.ts
-function isLocalNetworkHostname(hostname4) {
-  const host = hostname4.toLowerCase();
+function isLocalNetworkHostname(hostname3) {
+  const host = hostname3.toLowerCase();
   if (host.endsWith(".local")) return true;
   if (!IPV4_LITERAL.test(host)) return false;
   return /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
-function isPrivateNetworkHostname(hostname4) {
-  const host = hostname4.toLowerCase().replace(/^\[|\]$/g, "");
+function isPrivateNetworkHostname(hostname3) {
+  const host = hostname3.toLowerCase().replace(/^\[|\]$/g, "");
   if (isLoopbackHostname(host) || isLocalNetworkHostname(host)) return true;
   if (host.includes(":")) return /^f[cd][0-9a-f]{0,2}:/.test(host) || /^fe[89ab][0-9a-f]?:/.test(host);
   if (IPV4_LITERAL.test(host)) return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host);
@@ -1051,9 +986,9 @@ var init_openrouter_base_url = __esm({
 });
 
 // src/shared/SettingsDefaultsManager.ts
-import { readFileSync as readFileSync4, existsSync as existsSync6, writeFileSync } from "fs";
+import { readFileSync as readFileSync3, existsSync as existsSync5, writeFileSync } from "fs";
 import { basename as basename3, dirname as dirname4, join as join7 } from "path";
-import { homedir as homedir5, hostname } from "os";
+import { homedir as homedir5 } from "os";
 import { parseEnv } from "util";
 function coercePersistedSettingValue(value) {
   return typeof value === "boolean" ? String(value) : value;
@@ -1061,8 +996,8 @@ function coercePersistedSettingValue(value) {
 function envFileSetsAnthropicBaseUrl(settingsPath) {
   const envFile = process.env.CLAUDE_MEM_ENV_FILE ?? join7(dirname4(settingsPath), ".env");
   try {
-    if (!existsSync6(envFile)) return false;
-    const parsed = parseEnv(stripUtf8Bom(readFileSync4(envFile, "utf-8")));
+    if (!existsSync5(envFile)) return false;
+    const parsed = parseEnv(stripUtf8Bom(readFileSync3(envFile, "utf-8")));
     return Boolean(parsed.ANTHROPIC_BASE_URL);
   } catch {
     return true;
@@ -1104,21 +1039,7 @@ function warnRemoteChromaUnsupportedOnce(target, warn = console.warn) {
     `[SETTINGS] CLAUDE_MEM_CHROMA_MODE=remote is no longer supported; search by meaning is disabled (${target}). Set CLAUDE_MEM_SEARCH_BY_MEANING=true to use the local in-process index instead.`
   );
 }
-function migratedCloudSyncHubUrl(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return null;
-  try {
-    const hostname4 = new URL(trimmed).hostname;
-    if (hostname4 === LEGACY_CLOUD_SYNC_HUB_HOST || hostname4 === DIRECT_SUPABASE_CLOUD_SYNC_HUB_HOST) {
-      return CANONICAL_CLOUD_SYNC_HUB_URL;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-var LEGACY_TELEGRAM_TRIGGER_TYPES, LEGACY_CLOUD_SYNC_HUB_HOST, DIRECT_SUPABASE_CLOUD_SYNC_HUB_HOST, CANONICAL_CLOUD_SYNC_HUB_URL, RETIRED_OPENROUTER_DEFAULT_MODELS, PINNED_SHIPPED_HAIKU_MODELS, PINNED_SHIPPED_SONNET_MODELS, DEFAULT_LLM_TIMEOUT_MS, CHANGED_SHIPPED_DEFAULTS, settingsMigrationFailuresReported, SEARCH_BY_MEANING_MIGRATION, SEARCH_DISTANCE_MIGRATION, warnedRemoteChromaTargets, SettingsDefaultsManager;
+var LEGACY_TELEGRAM_TRIGGER_TYPES, RETIRED_OPENROUTER_DEFAULT_MODELS, PINNED_SHIPPED_HAIKU_MODELS, PINNED_SHIPPED_SONNET_MODELS, DEFAULT_LLM_TIMEOUT_MS, CHANGED_SHIPPED_DEFAULTS, settingsMigrationFailuresReported, SEARCH_BY_MEANING_MIGRATION, SEARCH_DISTANCE_MIGRATION, warnedRemoteChromaTargets, SettingsDefaultsManager;
 var init_SettingsDefaultsManager = __esm({
   "src/shared/SettingsDefaultsManager.ts"() {
     "use strict";
@@ -1130,9 +1051,6 @@ var init_SettingsDefaultsManager = __esm({
     init_expand_home();
     init_install_port();
     LEGACY_TELEGRAM_TRIGGER_TYPES = "security_alert";
-    LEGACY_CLOUD_SYNC_HUB_HOST = "sync-hub.black-pond-afbb.workers.dev";
-    DIRECT_SUPABASE_CLOUD_SYNC_HUB_HOST = "ziczmqtpmaxbornfghye.supabase.co";
-    CANONICAL_CLOUD_SYNC_HUB_URL = "https://sync.cmem.ai";
     RETIRED_OPENROUTER_DEFAULT_MODELS = /* @__PURE__ */ new Set([
       "xiaomi/mimo-v2-flash:free",
       // OpenRouter lists no endpoint for it any more: every observer call 404s (#7179).
@@ -1165,7 +1083,14 @@ var init_SettingsDefaultsManager = __esm({
       // 100000. Any other saved value is a deliberate choice and stays. A budget
       // too long only costs tokens, so a failed rewrite may use the new default in
       // memory, like the deadlines.
-      { key: "CLAUDE_MEM_OBSERVER_MAX_CONVERSATION_CHARS", legacy: "400000", markerTag: "observer-max-conversation-chars-v1", unit: " chars", applyOnlyWhenSaved: false }
+      { key: "CLAUDE_MEM_OBSERVER_MAX_CONVERSATION_CHARS", legacy: "400000", markerTag: "observer-max-conversation-chars-v1", unit: " chars", applyOnlyWhenSaved: false },
+      // Seeded 'false' until secret redaction became on by default. Turning off a
+      // switch that was already off changed nothing, so a saved 'false' is almost
+      // always the seeded value and moves to 'true' once. After this one move, a
+      // 'false' saved by the "Redact sensitive text" switch or by hand stays. A
+      // read-only load or a failed rewrite keeps the saved 'false', so the file
+      // always says what the worker does.
+      { key: "CLAUDE_MEM_REDACT_ENABLED", legacy: "false", markerTag: "redaction-default-on-v1", unit: "", applyOnlyWhenSaved: true }
     ];
     settingsMigrationFailuresReported = /* @__PURE__ */ new Set();
     SEARCH_BY_MEANING_MIGRATION = "search-by-meaning-migrated-v1";
@@ -1273,11 +1198,9 @@ var init_SettingsDefaultsManager = __esm({
         // Empty by default, can be set via UI or env
         CLAUDE_MEM_OPENROUTER_API_KEYS: "",
         // Optional extra keys (newline/comma separated). Rotates on rate_limit/quota_exhausted/auth_invalid — see src/shared/api-key-pool.ts.
-        // Default OpenRouter model (free tier). The same id is hard-coded three
-        // times in openclaw/install.sh (settings defaults, openrouter override,
-        // completion summary); tests/shared/settings-defaults-manager.test.ts keeps
-        // them equal, and the hosted server runtime falls back to it through
-        // OpenRouterObservationProvider when CLAUDE_MEM_SERVER_MODEL is unset.
+        // Default OpenRouter model (free tier). The hosted server runtime falls
+        // back to it through OpenRouterObservationProvider when
+        // CLAUDE_MEM_SERVER_MODEL is unset.
         // Changing it strands installs that were seeded with the old id: add that
         // id to RETIRED_OPENROUTER_DEFAULT_MODELS.
         // Picked 2026-12-18: 0.2% of 71,102 observer turns on it ended in an error
@@ -1396,8 +1319,6 @@ var init_SettingsDefaultsManager = __esm({
         // 'false' = never block a full-file Read; the file's observation timeline is still added as context
         CLAUDE_MEM_LINE_ANCHORS_ENABLED: "false",
         // #4943, opt-in: the worker records line anchors in observation metadata and the file-context timeline shows where that code is now (@L123) or "(code changed since)". Only 'true' turns it on
-        CLAUDE_MEM_PI_TOOL_HINT_ENABLED: "false",
-        // opt-in: inject a bounded allowlisted one-shot <claude-mem-tool-hint> block into Pi's next turn after a rejected tool validation error
         CLAUDE_MEM_FOLDER_CLAUDEMD_ENABLED: "false",
         CLAUDE_MEM_FOLDER_USE_LOCAL_MD: "false",
         // When true, writes to CLAUDE.local.md instead of CLAUDE.md
@@ -1425,8 +1346,8 @@ var init_SettingsDefaultsManager = __esm({
         // 'true' restores one observer call per user prompt; 'false' carries the prompt on the next tool event's call
         CLAUDE_MEM_HOOK_FAIL_LOUD_THRESHOLD: "3",
         // After N consecutive worker-unreachable hook invocations, show the worker-outage notice once per session (never blocks; plan-17)
-        CLAUDE_MEM_REDACT_ENABLED: "false",
-        // Opt-in auto-redaction of common secret patterns (see docs/public/usage/auto-redaction.mdx)
+        CLAUDE_MEM_REDACT_ENABLED: "true",
+        // Opt-out auto-redaction of common secret patterns (see docs/public/usage/auto-redaction.mdx)
         CLAUDE_MEM_REDACT_DISABLED_BUILTINS: "",
         // CSV of built-in pattern names to disable, e.g. 'jwt,slack_token'
         CLAUDE_MEM_REDACT_CUSTOM_PATTERNS: "[]",
@@ -1500,27 +1421,6 @@ var init_SettingsDefaultsManager = __esm({
         CLAUDE_MEM_SEARCH_BY_MEANING: "true",
         CLAUDE_MEM_SEARCH_HYBRID_FUSION: "true",
         // false = relevance order ignores keyword votes (#7538); keyword-only search and empty-category refill still apply. Restart after changing it.
-        // Worker-native cloud sync: credentials come from cmem.ai → Connect.
-        CLAUDE_MEM_CLOUD_SYNC_TOKEN: "",
-        CLAUDE_MEM_CLOUD_SYNC_USER_ID: "",
-        CLAUDE_MEM_CLOUD_SYNC_HUB_URL: "",
-        // sync-hub base URL (e.g. https://sync.cmem.ai). Empty = sync OFF
-        CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: "",
-        // Minted at first CloudSync start, then persisted back here
-        CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME: hostname(),
-        // Human-readable label for the cmem.ai Devices panel
-        CLAUDE_MEM_CLOUD_SYNC_WS: "true",
-        // Live updates (Supabase Realtime `advance` broadcasts). 'false' disables live updates — sync stays fully correct, just poll-latency (prime directive #2)
-        CLAUDE_MEM_CLOUD_SYNC_KEEP_PULLING: "false",
-        // 'true' keeps pulling with no sessions running instead of suspending after an hour (the cloud viewer replica, which runs no hooks)
-        CLAUDE_MEM_CLOUD_SYNC_CONTENT_BATCH_SIZE: "40",
-        // Drain page size; 200-op content pushes timed out under hub projection_busy
-        CLAUDE_MEM_CLOUD_SYNC_REQUEST_TIMEOUT_MS: "90000",
-        // Content-push AbortSignal; matches hub PROJECTION_LEASE_MS (90s)
-        CLAUDE_MEM_TEAMBRAIN_URL: "",
-        // TeamBrain base URL (e.g. https://cmem.ai). Empty = TeamBrain OFF
-        CLAUDE_MEM_TEAMBRAIN_TEAM_ID: "",
-        // The team this install joined (teambrain share/leave default to it)
         CLAUDE_MEM_LLM_TIMEOUT_MS: String(DEFAULT_LLM_TIMEOUT_MS),
         // Per-attempt deadline for non-streamed observer requests (retry.ts); streamed OpenRouter/OpenAI-compatible requests use a 90s idle timeout + 300s cap (streamed-chat-completion.ts)
         CLAUDE_MEM_FIELD_OPTIMIZE_TIMEOUT_MS: String(DEFAULT_LLM_TIMEOUT_MS),
@@ -1582,8 +1482,6 @@ var init_SettingsDefaultsManager = __esm({
         // 'false' = My Work never runs owner-goals / request-progress on its own (refresh.json in ~/.claude-mem/work-view)
         CLAUDE_MEM_WORK_VIEW_REFRESH_INTERVAL_MIN: "10",
         // Minutes between My Work's scheduled checks (each is a read-only database look; an agent runs only when something is due). 1440 = once a day. Read when the worker starts.
-        CLAUDE_MEM_WORK_VIEW_SHARED_STATE: "",
-        // Off until explicitly configured. A pinned 'false' remains an opt-out.
         CLAUDE_MEM_WORK_VIEW_COPY_PROVIDER: "",
         // '' uses OpenRouter only when it is the primary provider; openrouter/openai-compatible explicitly select that provider; off disables generated My Work copy
         CLAUDE_MEM_WORK_VIEW_COPY_MODEL: "",
@@ -1819,7 +1717,7 @@ var init_SettingsDefaultsManager = __esm({
         const finalize2 = (settings2) => this.finalizeSettings(settings2, applyEnvOverrides, warn);
         try {
           const defaults = this.defaultsForSettingsPath(settingsPath);
-          if (!existsSync6(settingsPath)) {
+          if (!existsSync5(settingsPath)) {
             if (!options.readOnly) {
               try {
                 const seeded = { ...defaults };
@@ -1835,7 +1733,7 @@ var init_SettingsDefaultsManager = __esm({
             }
             return finalize2(defaults);
           }
-          const settingsData = readFileSync4(settingsPath, "utf-8");
+          const settingsData = readFileSync3(settingsPath, "utf-8");
           const settings2 = parseJsonWithBom(settingsData);
           let flatSettings = settingsTarget(settings2);
           const hasNestedEnv = flatSettings !== settings2;
@@ -1914,27 +1812,8 @@ var init_SettingsDefaultsManager = __esm({
               }
             }
           }
-          const rewrittenHubUrl = migratedCloudSyncHubUrl(flatSettings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL);
-          if (rewrittenHubUrl !== null) {
-            flatSettings = {
-              ...flatSettings,
-              CLAUDE_MEM_CLOUD_SYNC_HUB_URL: rewrittenHubUrl
-            };
-            if (!options.readOnly) {
-              try {
-                writeJsonFileAtomic(
-                  settingsPath,
-                  hasPeerRootKeys ? { ...writableRoot, env: flatSettings } : flatSettings,
-                  { mode: 384 }
-                );
-                warn("[SETTINGS] Migrated cloud sync hub URL to", rewrittenHubUrl, "from a retired hub host:", settingsPath);
-              } catch (error62) {
-                warn("[SETTINGS] Failed to migrate cloud sync hub URL:", settingsPath, error62 instanceof Error ? error62.message : String(error62));
-              }
-            }
-          }
           for (const raised of CHANGED_SHIPPED_DEFAULTS) {
-            if (existsSync6(migrationMarkerPath(settingsPath, raised.markerTag))) continue;
+            if (existsSync5(migrationMarkerPath(settingsPath, raised.markerTag))) continue;
             if (flatSettings[raised.key] !== raised.legacy) {
               if (!options.readOnly) markSettingsMigrationDone(settingsPath, raised.markerTag);
               continue;
@@ -1993,7 +1872,7 @@ var init_SettingsDefaultsManager = __esm({
           }
           if (!explicitMeaningSetting && (legacyDisabledVector || legacyRemoteChroma)) {
             flatSettings = { ...flatSettings, CLAUDE_MEM_SEARCH_BY_MEANING: "false" };
-            if (!options.readOnly && !existsSync6(migrationMarkerPath(settingsPath, SEARCH_BY_MEANING_MIGRATION))) {
+            if (!options.readOnly && !existsSync5(migrationMarkerPath(settingsPath, SEARCH_BY_MEANING_MIGRATION))) {
               try {
                 writeJsonFileAtomic(
                   settingsPath,
@@ -2009,7 +1888,7 @@ var init_SettingsDefaultsManager = __esm({
                 );
               }
             }
-          } else if (!existsSync6(migrationMarkerPath(settingsPath, SEARCH_BY_MEANING_MIGRATION))) {
+          } else if (!existsSync5(migrationMarkerPath(settingsPath, SEARCH_BY_MEANING_MIGRATION))) {
             if (!explicitMeaningSetting && legacyChromaDisabled) {
               flatSettings = { ...flatSettings, CLAUDE_MEM_SEARCH_BY_MEANING: "false" };
               if (!options.readOnly) {
@@ -2032,7 +1911,7 @@ var init_SettingsDefaultsManager = __esm({
               markSettingsMigrationDone(settingsPath, SEARCH_BY_MEANING_MIGRATION);
             }
           }
-          if (!existsSync6(migrationMarkerPath(settingsPath, SEARCH_DISTANCE_MIGRATION))) {
+          if (!existsSync5(migrationMarkerPath(settingsPath, SEARCH_DISTANCE_MIGRATION))) {
             const legacy = flatSettings.CLAUDE_MEM_SEARCH_MAX_DISTANCE;
             const hasCutoff = typeof legacy === "number" || typeof legacy === "string" && legacy.trim() !== "";
             if (hasCutoff) {
@@ -2076,7 +1955,7 @@ var init_SettingsDefaultsManager = __esm({
 });
 
 // src/utils/redaction.ts
-import { existsSync as existsSync8, readFileSync as readFileSync6 } from "fs";
+import { existsSync as existsSync7, readFileSync as readFileSync5 } from "fs";
 function genericBuiltinRegex(lookbehind) {
   return new RegExp(`${lookbehind}${GENERIC_VALUE}`, "gi");
 }
@@ -2113,54 +1992,107 @@ function compileCustomPattern(name, source) {
   customPatternCache.set(source, compiled);
   return compiled;
 }
+function activePatterns(config2) {
+  const patterns = [];
+  for (const cp of config2.customPatterns ?? []) {
+    if (!cp.name || cp.name.length === 0) {
+      warnCustomPatternOnce(`nameless\0${cp.regex}`, () => logger.warn("REDACT", "custom pattern has no name, so nothing is being redacted for it", void 0, { pattern: cp }));
+      continue;
+    }
+    const regex = compileCustomPattern(cp.name, cp.regex);
+    if (regex) patterns.push({ name: cp.name, regex });
+  }
+  patterns.push(...BUILTIN_COMPILED_PATTERNS);
+  if (config2.genericEnabled) patterns.push(...GENERIC_COMPILED_PATTERNS);
+  const disabled = new Set(config2.disabledBuiltinPatterns ?? []);
+  return disabled.size > 0 ? patterns.filter((pattern) => !disabled.has(pattern.name)) : patterns;
+}
 function redactSensitive(input2, config2) {
   if (!config2.enabled || input2.length === 0) {
     return { redacted: input2, counts: {}, oversize: false };
   }
-  if (input2.length > MAX_INPUT_CHARS) {
-    logger.warn("REDACT", "field exceeds the 1M-char redaction cap; replaced by an oversize marker", void 0, {
-      inputLength: input2.length
-    });
-    return { redacted: OVERSIZE_MARKER, counts: { oversize: 1 }, oversize: true };
-  }
-  const disabled = config2.disabledBuiltinPatterns && config2.disabledBuiltinPatterns.length > 0 ? new Set(config2.disabledBuiltinPatterns) : null;
+  const patterns = activePatterns(config2);
+  const oversize = input2.length > MAX_INPUT_CHARS;
   const counts = {};
-  let working = input2;
-  const applyPatterns = (patterns) => {
-    for (let i = 0; i < patterns.length; i++) {
-      const pattern = patterns[i];
-      if (disabled?.has(pattern.name)) continue;
-      if (pattern.prefilter && !pattern.prefilter(working)) continue;
-      pattern.regex.lastIndex = 0;
-      working = working.replace(pattern.regex, () => {
-        counts[pattern.name] = (counts[pattern.name] ?? 0) + 1;
-        return `<redacted type='${pattern.name}'/>`;
-      });
-    }
+  const marker = (name) => {
+    counts[name] = (counts[name] ?? 0) + 1;
+    return `<redacted type='${name}'/>`;
   };
-  if (config2.customPatterns && config2.customPatterns.length > 0) {
-    for (const cp of config2.customPatterns) {
-      if (!cp.name || cp.name.length === 0) {
-        warnCustomPatternOnce(`nameless\0${cp.regex}`, () => logger.warn("REDACT", "custom pattern has no name, so nothing is being redacted for it", void 0, { pattern: cp }));
-        continue;
-      }
-      const regex = compileCustomPattern(cp.name, cp.regex);
-      if (!regex || disabled?.has(cp.name)) continue;
-      regex.lastIndex = 0;
-      working = working.replace(regex, () => {
-        counts[cp.name] = (counts[cp.name] ?? 0) + 1;
-        return `<redacted type='${cp.name}'/>`;
-      });
+  let redacted = input2;
+  if (oversize) {
+    redacted = replaceSpans(input2, collectOversizeSpans(input2, patterns), marker);
+  } else {
+    for (const pattern of patterns) {
+      if (pattern.prefilter && !pattern.prefilter(redacted)) continue;
+      pattern.regex.lastIndex = 0;
+      redacted = redacted.replace(pattern.regex, () => marker(pattern.name));
     }
-  }
-  applyPatterns(BUILTIN_COMPILED_PATTERNS);
-  if (config2.genericEnabled) {
-    applyPatterns(GENERIC_COMPILED_PATTERNS);
   }
   if (config2.logMatches && Object.keys(counts).length > 0) {
     logger.debug("REDACT", "patterns matched", void 0, { counts });
   }
-  return { redacted: working, counts, oversize: false };
+  return { redacted, counts, oversize };
+}
+function collectOversizeSpans(input2, patterns) {
+  const spans = [];
+  const pemPriority = patterns.findIndex((pattern) => pattern.name === "private_key_pem");
+  if (pemPriority !== -1) spans.push(...findPemSpans(input2, pemPriority));
+  const step = MAX_INPUT_CHARS - OVERLAP_CHARS;
+  for (let offset = 0; ; offset += step) {
+    const windowText = input2.slice(offset, offset + MAX_INPUT_CHARS);
+    const isLastWindow = offset + MAX_INPUT_CHARS >= input2.length;
+    patterns.forEach((pattern, priority) => {
+      if (pattern.prefilter && !pattern.prefilter(windowText)) return;
+      for (const match of windowText.matchAll(pattern.regex)) {
+        if (match[0].length === 0) continue;
+        const start = offset + match.index;
+        let end = start + match[0].length;
+        if (!isLastWindow && match.index + match[0].length === windowText.length && match.index < step + MATCH_CONTEXT_CHARS) {
+          const lineEnd = input2.indexOf("\n", end);
+          end = lineEnd === -1 ? input2.length : lineEnd;
+        }
+        spans.push({ start, end, name: pattern.name, priority });
+      }
+    });
+    if (isLastWindow) return spans;
+  }
+}
+function findPemSpans(input2, priority) {
+  const spans = [];
+  const label = "(?:RSA |DSA |EC |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----";
+  const header = new RegExp(`-----BEGIN ${label}`, "g");
+  const footer = new RegExp(`-----END ${label}`, "g");
+  for (let begin = header.exec(input2); begin; begin = header.exec(input2)) {
+    footer.lastIndex = header.lastIndex;
+    const end = footer.exec(input2) ? footer.lastIndex : input2.length;
+    spans.push({ start: begin.index, end, name: "private_key_pem", priority });
+    header.lastIndex = end;
+  }
+  return spans;
+}
+function replaceSpans(input2, spans, marker) {
+  spans.sort((a, b) => a.start - b.start);
+  const merged = [];
+  for (const span of spans) {
+    const last = merged[merged.length - 1];
+    if (!last || span.start >= last.end) {
+      merged.push({ ...span });
+      continue;
+    }
+    last.end = Math.max(last.end, span.end);
+    if (span.priority < last.priority) {
+      last.name = span.name;
+      last.priority = span.priority;
+    }
+  }
+  const parts = [];
+  let cursor = 0;
+  for (const span of merged) {
+    parts.push(input2.slice(cursor, span.start), marker(span.name));
+    cursor = span.end;
+  }
+  parts.push(input2.slice(cursor));
+  return parts.join("");
 }
 function safeParseCustomPatterns(raw) {
   let parsed = raw;
@@ -2194,9 +2126,9 @@ function loadRedactionConfig(settings2) {
   };
 }
 function readSettingsText(settingsPath) {
-  if (!existsSync8(settingsPath)) return null;
+  if (!existsSync7(settingsPath)) return null;
   try {
-    return readFileSync6(settingsPath, "utf-8");
+    return readFileSync5(settingsPath, "utf-8");
   } catch {
     return "";
   }
@@ -2230,7 +2162,7 @@ function getRedactionConfig(settingsPath = USER_SETTINGS_PATH) {
   }
   const settings2 = SettingsDefaultsManager.loadFromFile(settingsPath);
   const loaded = loadRedactionConfig(settings2);
-  const text6 = loaded.enabled ? null : readSettingsText(settingsPath);
+  const text6 = readSettingsText(settingsPath);
   if (isUnreadableSettings(text6)) {
     cachedConfig = configForUnreadableSettings(settingsPath, text6, loaded);
   } else {
@@ -2293,7 +2225,7 @@ function redactJsonStrings(value, config2 = getRedactionConfig()) {
   };
   return walk(value);
 }
-var GENERIC_VALUE_CLASS, GENERIC_VALUE, OPTIONAL_QUOTE, BOUNDED_SPACE, BARE_TOKEN_KEY, ESCAPED_QUOTE, STRING_EDGE, ASSIGNMENT_START, LINE_START, LINE_END, GENERIC_TOKEN_REGEX, ESCAPED_WHITESPACE_OR_WORD_BOUNDARY, COOKIE_VALUE_CHAR, PREFILTER_COOKIE, PREFILTER_AWS_SECRET, PREFILTER_AWS_SESSION, PREFILTER_GITHUB_PAT, PREFILTER_SLACK_WEBHOOK, PREFILTER_DISCORD_WEBHOOK, PREFILTER_GENERIC_PASSWORD, PREFILTER_GENERIC_TOKEN, PREFILTER_AUTHORIZATION, PREFILTER_BEARER, PREFILTER_BASIC, REDACTION_PREFILTERS, BUILTIN_REDACTION_PATTERNS, GENERIC_REDACTION_PATTERNS, BUILTIN_COMPILED_PATTERNS, GENERIC_COMPILED_PATTERNS, MAX_INPUT_CHARS, OVERSIZE_MARKER, customPatternCache, warnedCustomPatterns, cachedConfig, cacheStamp, CACHE_TTL_MS, lastLoadedConfig, warnedUnreadableSettings, BUILTINS_ONLY, REDACTION_REQUESTED_IN_RAW, GENERIC_PASSWORD_KEY, GENERIC_TOKEN_KEY, WHOLE_GENERIC_VALUE, AUTHORIZATION_KEY, KEYED_BEARER_VALUE, KEYED_BASIC_VALUE, AWS_SESSION_TOKEN_KEY, WHOLE_AWS_SESSION_TOKEN_VALUE, AWS_SECRET_KEY_KEY, WHOLE_AWS_SECRET_KEY_VALUE, COOKIE_KEY;
+var GENERIC_VALUE_CLASS, GENERIC_VALUE, OPTIONAL_QUOTE, BOUNDED_SPACE, BARE_TOKEN_KEY, ESCAPED_QUOTE, STRING_EDGE, ASSIGNMENT_START, LINE_START, LINE_END, GENERIC_TOKEN_REGEX, ESCAPED_WHITESPACE_OR_WORD_BOUNDARY, COOKIE_VALUE_CHAR, PREFILTER_COOKIE, PREFILTER_AWS_SECRET, PREFILTER_AWS_SESSION, PREFILTER_GITHUB_PAT, PREFILTER_SLACK_WEBHOOK, PREFILTER_DISCORD_WEBHOOK, PREFILTER_GENERIC_PASSWORD, PREFILTER_GENERIC_TOKEN, PREFILTER_AUTHORIZATION, PREFILTER_BEARER, PREFILTER_BASIC, REDACTION_PREFILTERS, BUILTIN_REDACTION_PATTERNS, GENERIC_REDACTION_PATTERNS, BUILTIN_COMPILED_PATTERNS, GENERIC_COMPILED_PATTERNS, MAX_INPUT_CHARS, OVERLAP_CHARS, MATCH_CONTEXT_CHARS, customPatternCache, warnedCustomPatterns, cachedConfig, cacheStamp, CACHE_TTL_MS, lastLoadedConfig, warnedUnreadableSettings, BUILTINS_ONLY, REDACTION_REQUESTED_IN_RAW, GENERIC_PASSWORD_KEY, GENERIC_TOKEN_KEY, WHOLE_GENERIC_VALUE, AUTHORIZATION_KEY, KEYED_BEARER_VALUE, KEYED_BASIC_VALUE, AWS_SESSION_TOKEN_KEY, WHOLE_AWS_SESSION_TOKEN_VALUE, AWS_SECRET_KEY_KEY, WHOLE_AWS_SECRET_KEY_VALUE, COOKIE_KEY;
 var init_redaction = __esm({
   "src/utils/redaction.ts"() {
     "use strict";
@@ -2563,7 +2495,8 @@ var init_redaction = __esm({
       prefilter: REDACTION_PREFILTERS[pattern.name]
     }));
     MAX_INPUT_CHARS = 1024 * 1024;
-    OVERSIZE_MARKER = "<redacted type='oversize'/>";
+    OVERLAP_CHARS = 64 * 1024;
+    MATCH_CONTEXT_CHARS = 1024;
     customPatternCache = /* @__PURE__ */ new Map();
     warnedCustomPatterns = /* @__PURE__ */ new Set();
     cachedConfig = null;
@@ -2587,7 +2520,7 @@ var init_redaction = __esm({
   }
 });
 
-// src/services/sync/diagnostic-redaction.ts
+// src/shared/sync-diagnostic-redaction.ts
 function redactSyncDiagnostic(value, config2 = getRedactionConfig()) {
   if (!config2.enabled) return value;
   let remainingNodes = 5e4;
@@ -2625,8 +2558,8 @@ function redactSyncDiagnostic(value, config2 = getRedactionConfig()) {
   return walk(value, 0);
 }
 var MAX_DIAGNOSTIC_CHARS, BUDGET_MARKER;
-var init_diagnostic_redaction = __esm({
-  "src/services/sync/diagnostic-redaction.ts"() {
+var init_sync_diagnostic_redaction = __esm({
+  "src/shared/sync-diagnostic-redaction.ts"() {
     "use strict";
     init_redaction();
     MAX_DIAGNOSTIC_CHARS = 1024 * 1024;
@@ -2755,18 +2688,11 @@ var init_media_contract = __esm({
   }
 });
 
-// src/shared/cloud-sync-limits.ts
-var init_cloud_sync_limits = __esm({
-  "src/shared/cloud-sync-limits.ts"() {
-    "use strict";
-  }
-});
-
-// src/services/sync/CanonicalContent.ts
+// src/shared/canonical-content.ts
 import { createHash as createHash2, randomUUID } from "crypto";
 function jsonError(message) {
   const reason = redactSyncDiagnostic(message);
-  logger.debug("CLOUD_SYNC", "Rejected invalid canonical content", { reason });
+  logger.debug("DB", "Rejected invalid canonical content", { reason });
   throw new Error(`canonical content: ${reason}`);
 }
 function canonicalJson(value) {
@@ -2827,13 +2753,12 @@ function incrementCanonicalDecimal(value) {
   return (BigInt(canonical) + 1n).toString(10);
 }
 var CANONICAL_DECIMAL, UINT64_MAX;
-var init_CanonicalContent = __esm({
-  "src/services/sync/CanonicalContent.ts"() {
+var init_canonical_content = __esm({
+  "src/shared/canonical-content.ts"() {
     "use strict";
     init_logger();
-    init_diagnostic_redaction();
+    init_sync_diagnostic_redaction();
     init_media_contract();
-    init_cloud_sync_limits();
     CANONICAL_DECIMAL = /^(?:0|[1-9][0-9]*)$/;
     UINT64_MAX = 18446744073709551615n;
   }
@@ -2859,9 +2784,9 @@ function fileKind(path4) {
   return isLocalPath(path4) ? FILE_KINDS[extname(path4).toLowerCase()] ?? null : null;
 }
 function kindForUrl(url3, fallback) {
-  const { hostname: hostname4, pathname } = new URL(url3);
-  if (hostname4 === "github.com" && /\/pull\/\d+/.test(pathname)) return "pull-request";
-  if (/\.(?:vercel\.app|netlify\.app|pages\.dev)$/.test(hostname4)) return "deployment";
+  const { hostname: hostname3, pathname } = new URL(url3);
+  if (hostname3 === "github.com" && /\/pull\/\d+/.test(pathname)) return "pull-request";
+  if (/\.(?:vercel\.app|netlify\.app|pages\.dev)$/.test(hostname3)) return "deployment";
   const extension = FILE_KINDS[extname(pathname).toLowerCase()];
   return extension ?? fallback;
 }
@@ -3413,7 +3338,7 @@ var init_git_probe_timeout = __esm({
 });
 
 // src/utils/worktree.ts
-import { existsSync as existsSync9, statSync as statSync4, readFileSync as readFileSync7 } from "fs";
+import { existsSync as existsSync8, statSync as statSync4, readFileSync as readFileSync6 } from "fs";
 import path from "path";
 function detectWorktree(cwd) {
   const gitPath = path.join(cwd, ".git");
@@ -3431,7 +3356,7 @@ function detectWorktree(cwd) {
   }
   let content;
   try {
-    content = readFileSync7(gitPath, "utf-8").trim();
+    content = readFileSync6(gitPath, "utf-8").trim();
   } catch (error62) {
     logger.warn("GIT", "Failed to read .git file", { error: error62 instanceof Error ? error62.message : String(error62) });
     return NOT_A_WORKTREE;
@@ -3464,7 +3389,7 @@ function detectWorktree(cwd) {
     };
   }
   const bareWorktreeMatch = gitdirPath.match(/^(.+)[/\\]worktrees[/\\]([^/\\]+)$/s);
-  if (bareWorktreeMatch && existsSync9(path.join(gitdirPath, "commondir"))) {
+  if (bareWorktreeMatch && existsSync8(path.join(gitdirPath, "commondir"))) {
     const parentRepoPath = bareWorktreeMatch[1];
     const parentProjectName = bareRepositoryProjectName(parentRepoPath);
     if (parentProjectName) {
@@ -3638,7 +3563,7 @@ var init_project_environments = __esm({
 
 // src/utils/project-name.ts
 import path2 from "path";
-import { existsSync as existsSync10, realpathSync as realpathSync4, statSync as statSync5 } from "fs";
+import { existsSync as existsSync9, realpathSync as realpathSync4, statSync as statSync5 } from "fs";
 import { homedir as homedir7, tmpdir } from "os";
 import { execFileSync } from "child_process";
 function projectGit(dir, args) {
@@ -3706,30 +3631,42 @@ function findMarkerProjectRoot(dir) {
     if (parent === current) {
       return null;
     }
-    if (PROJECT_ROOT_MARKERS.some((marker) => existsSync10(path2.join(current, marker)))) {
+    if (PROJECT_ROOT_MARKERS.some((marker) => existsSync9(path2.join(current, marker)))) {
       return current;
     }
     current = parent;
   }
   return null;
 }
+function isWindowsPath(value) {
+  return WINDOWS_DRIVE_PREFIX_PATTERN.test(value) || WINDOWS_UNC_PREFIX_PATTERN.test(value);
+}
+function windowsPathProjectName(value) {
+  const basename8 = path2.win32.basename(value);
+  if (basename8) return basename8;
+  const driveMatch = value.match(WINDOWS_DRIVE_ROOT_PATTERN);
+  return driveMatch ? `drive-${driveMatch[1].toUpperCase()}` : null;
+}
+function posixWorkerWindowsPathLegacyKey(nameSource, primary) {
+  if (process.platform === "win32" || !isWindowsPath(nameSource)) return null;
+  const legacyKey = path2.posix.basename(nameSource);
+  return legacyKey && legacyKey !== primary ? legacyKey : null;
+}
 function projectNameFromSource(cwd, nameSource) {
-  const basename8 = path2.basename(nameSource);
-  if (basename8 === "") {
-    const isWindows = process.platform === "win32";
-    if (isWindows) {
-      const driveMatch = cwd.match(/^([A-Z]):[\\/]/i);
-      if (driveMatch) {
-        const driveLetter = driveMatch[1].toUpperCase();
-        const projectName = `drive-${driveLetter}`;
+  if (isWindowsPath(nameSource)) {
+    const projectName = windowsPathProjectName(nameSource);
+    if (projectName) {
+      if (!path2.win32.basename(nameSource)) {
         logger.info("PROJECT_NAME", "Drive root detected", { cwd, projectName });
-        return projectName;
       }
+      return projectName;
     }
-    logger.warn("PROJECT_NAME", "Root directory detected, using fallback", { cwd });
-    return UNKNOWN_PROJECT_NAME;
+  } else {
+    const basename8 = path2.basename(nameSource);
+    if (basename8) return basename8;
   }
-  return basename8;
+  logger.warn("PROJECT_NAME", "Root directory detected, using fallback", { cwd });
+  return UNKNOWN_PROJECT_NAME;
 }
 function settingsFileMtimeMs() {
   try {
@@ -3901,9 +3838,11 @@ function getPathProjectContext(cwd, expandedCwd, repoRoot) {
       return { primary: cwdProjectName, parent: null, isWorktree: false, isSubmodule: false, allProjects: [legacyKey, cwdProjectName], keySource: "path" };
     }
   }
-  return { primary: cwdProjectName, parent: null, isWorktree: false, isSubmodule: false, allProjects: [cwdProjectName], keySource: "path" };
+  const windowsPathLegacyKey = posixWorkerWindowsPathLegacyKey(repoRoot ?? markerRoot ?? expandedCwd, cwdProjectName);
+  const allProjects = windowsPathLegacyKey ? [windowsPathLegacyKey, cwdProjectName] : [cwdProjectName];
+  return { primary: cwdProjectName, parent: null, isWorktree: false, isSubmodule: false, allProjects, keySource: "path" };
 }
-var UNKNOWN_PROJECT_NAME, GIT_TIMEOUT_FALLBACK_MS, MAX_GIT_TIMEOUT_ENTRIES, gitTimeouts, PROJECT_ROOT_MARKERS, MAX_MARKER_WALK_DEPTH, PROJECT_NAME_SOURCE_SETTING, identitySettingsCache, PROJECT_ENVIRONMENTS_SETTING, environmentsCache, remoteKeysByRepoRoot;
+var UNKNOWN_PROJECT_NAME, GIT_TIMEOUT_FALLBACK_MS, MAX_GIT_TIMEOUT_ENTRIES, gitTimeouts, PROJECT_ROOT_MARKERS, MAX_MARKER_WALK_DEPTH, WINDOWS_DRIVE_PREFIX_PATTERN, WINDOWS_UNC_PREFIX_PATTERN, WINDOWS_DRIVE_ROOT_PATTERN, PROJECT_NAME_SOURCE_SETTING, identitySettingsCache, PROJECT_ENVIRONMENTS_SETTING, environmentsCache, remoteKeysByRepoRoot;
 var init_project_name = __esm({
   "src/utils/project-name.ts"() {
     "use strict";
@@ -3921,6 +3860,9 @@ var init_project_name = __esm({
     gitTimeouts = /* @__PURE__ */ new Map();
     PROJECT_ROOT_MARKERS = [".claude-mem-project", ".claude-mem.json"];
     MAX_MARKER_WALK_DEPTH = 64;
+    WINDOWS_DRIVE_PREFIX_PATTERN = /^[A-Za-z]:[\\/]/;
+    WINDOWS_UNC_PREFIX_PATTERN = /^\\\\/;
+    WINDOWS_DRIVE_ROOT_PATTERN = /^([A-Za-z]):/;
     PROJECT_NAME_SOURCE_SETTING = "CLAUDE_MEM_PROJECT_NAME_SOURCE";
     identitySettingsCache = null;
     PROJECT_ENVIRONMENTS_SETTING = "CLAUDE_MEM_PROJECT_ENVIRONMENTS";
@@ -3930,7 +3872,7 @@ var init_project_name = __esm({
 });
 
 // src/services/work-view/session-project.mjs
-import { existsSync as existsSync11, realpathSync as realpathSync5 } from "node:fs";
+import { existsSync as existsSync10, realpathSync as realpathSync5 } from "node:fs";
 import { homedir as homedir8, tmpdir as tmpdir2 } from "node:os";
 import { basename as basename6, dirname as dirname5, join as join9, resolve as resolve3, sep as sep2 } from "node:path";
 function projectRoot(project, gitRemoteNames = useGitRemoteProjectNames()) {
@@ -3959,7 +3901,7 @@ function repoRootOf(path4, repoRootCache = /* @__PURE__ */ new Map()) {
       break;
     }
     visited.push(current);
-    if (existsSync11(join9(current, ".git"))) {
+    if (existsSync10(join9(current, ".git"))) {
       found = current;
       break;
     }
@@ -3999,7 +3941,7 @@ function pathsIn(toolInput, platform = process.platform) {
 }
 function folderNeedsProject(folder, storedProject, repoRootCache = /* @__PURE__ */ new Map()) {
   if (!folder) return TEMP_PROJECT_NAMES.has(storedProject);
-  if (existsSync11(folder)) return !repoRootOf(folder, repoRootCache);
+  if (existsSync10(folder)) return !repoRootOf(folder, repoRootCache);
   return isAgentScratchFolder(folder);
 }
 function projectFromToolPaths(toolInputs, repoRootCache = /* @__PURE__ */ new Map()) {
@@ -4093,12 +4035,12 @@ var init_session_project = __esm({
     TEMP_PROJECT_NAMES = new Set(TEMP_FOLDERS.map((folder) => basename6(folder)).filter((name) => name && name !== "tmp"));
     CODEX_SCRATCH = /[/\\]Documents[/\\]Codex[/\\]\d{4}-\d{2}-\d{2}(?:[/\\]|$)/;
     PATH_START = /(?:^|[\s"'`=:(])((?:~[/\\]|\/|[A-Za-z]:[/\\])[^\n\r"'`;|&<>()]*)/g;
-    AGENT_HOMES = [".claude", ".codex", ".gemini", ".claude-mem", ".cursor"].map((name) => join9(HOME, name));
+    AGENT_HOMES = [".claude", ".codex", ".gemini", ".claude-mem"].map((name) => join9(HOME, name));
     isAgentHome = (path4) => AGENT_HOMES.some((home) => path4 === home || path4.startsWith(`${home}/`) || path4.startsWith(`${home}\\`));
     isAbsoluteOn = (path4, platform) => path4.startsWith("/") && !path4.startsWith("//") && !(platform === "win32" && path4.startsWith("/\\")) || platform === "win32" && /^[A-Za-z]:[/\\]/.test(path4);
     checkoutForPath = (path4, repoRootCache) => {
       let current = path4;
-      while (current !== dirname5(current) && !existsSync11(current)) current = dirname5(current);
+      while (current !== dirname5(current) && !existsSync10(current)) current = dirname5(current);
       return repoRootOf(current, repoRootCache);
     };
     derivedCache = /* @__PURE__ */ new Map();
@@ -4450,7 +4392,7 @@ var REQUEST_MEDIA_PREVIEW_LIMIT, ENGLISH_ACTION, IMPERATIVE_OPENING, NOT_A_VERB,
 var init_request_projection = __esm({
   "src/services/work-view/request-projection.mjs"() {
     "use strict";
-    init_CanonicalContent();
+    init_canonical_content();
     init_work_product();
     init_session_project();
     init_request_limits();
@@ -4639,7 +4581,7 @@ var SHARED_WORK_PREFIX, SHARED_WORK_MAX_VALUE_BYTES, SHARED_WORK_MAX_MANIFEST_BY
 var init_shared_records = __esm({
   "src/services/work-view/shared-records.mjs"() {
     "use strict";
-    init_CanonicalContent();
+    init_canonical_content();
     SHARED_WORK_PREFIX = "__my_work_v1:";
     SHARED_WORK_MAX_VALUE_BYTES = 48e3;
     SHARED_WORK_MAX_MANIFEST_BYTES = 48e3;
@@ -5695,7 +5637,7 @@ var init_oauth_token = __esm({
 });
 
 // src/shared/EnvManager.ts
-import { existsSync as existsSync12, readFileSync as readFileSync8, mkdirSync as mkdirSync4, chmodSync as chmodSync2 } from "fs";
+import { existsSync as existsSync11, readFileSync as readFileSync7, mkdirSync as mkdirSync4, chmodSync as chmodSync2 } from "fs";
 import { parseEnv as parseEnv2 } from "util";
 function envFilePath() {
   return process.env.CLAUDE_MEM_ENV_FILE ?? paths.envFile();
@@ -5705,11 +5647,11 @@ function parseEnvFile(content) {
 }
 function loadClaudeMemEnv() {
   const envFile = envFilePath();
-  if (!existsSync12(envFile)) {
+  if (!existsSync11(envFile)) {
     return {};
   }
   try {
-    const content = readFileSync8(envFile, "utf-8");
+    const content = readFileSync7(envFile, "utf-8");
     const parsed = parseEnvFile(content);
     const result = {};
     for (const key of CREDENTIAL_KEYS) {
@@ -5754,11 +5696,9 @@ var init_EnvManager = __esm({
 });
 
 // src/shared/setup-funnel.ts
-var INTENT_MAX_UPLOAD_BYTES;
 var init_setup_funnel = __esm({
   "src/shared/setup-funnel.ts"() {
     "use strict";
-    INTENT_MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
   }
 });
 
@@ -5867,12 +5807,12 @@ __export(request_judge_exports, {
   routeUndecided: () => routeUndecided,
   rulesJudge: () => rulesJudge
 });
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync8 } from "node:fs";
 import { join as join10 } from "node:path";
 function packageVersion() {
   if (true) return "17.18.1";
   try {
-    return JSON.parse(readFileSync9(new URL("../../../package.json", import.meta.url), "utf8")).version || "0.0.0-dev";
+    return JSON.parse(readFileSync8(new URL("../../../package.json", import.meta.url), "utf8")).version || "0.0.0-dev";
   } catch {
     return "0.0.0-dev";
   }
@@ -6242,7 +6182,7 @@ var init_request_judge = __esm({
 // src/services/work-view/request-groups.mjs
 import { createRequire } from "node:module";
 import { createHash as createHash6 } from "node:crypto";
-import { readFileSync as readFileSync10, readdirSync, statSync as statSync6 } from "node:fs";
+import { readFileSync as readFileSync9, readdirSync, statSync as statSync6 } from "node:fs";
 import { join as join11 } from "node:path";
 function placeholders(values2) {
   return values2.map(() => "?").join(",");
@@ -6427,7 +6367,7 @@ function readGoals(database) {
 }
 function readBytes(path4) {
   try {
-    return readFileSync10(path4);
+    return readFileSync9(path4);
   } catch (error62) {
     if (error62.code === "ENOENT") return null;
     throw error62;
@@ -7464,7 +7404,7 @@ function refreshNeeds({ dir = LEDGER_DIR, database, now = Date.now(), days = 14,
   };
 }
 function readInput(source) {
-  return JSON.parse(readFileSync10(source === "-" ? 0 : source, "utf8"));
+  return JSON.parse(readFileSync9(source === "-" ? 0 : source, "utf8"));
 }
 function textOption(args, name) {
   const index = args.indexOf(`--${name}`);
@@ -7577,9 +7517,10 @@ function runCli(argv, { dir = LEDGER_DIR, database = null, now = Date.now(), pri
       const previous = details.previousReview;
       const amendSince = previous && reviewIsCurrent(previous, keys, 0) ? previous.reviewedThrough : null;
       const since2 = amendSince ? Date.parse(amendSince) : 0;
-      const observations = db().prepare(`SELECT o.id, o.type, o.title, o.subtitle, ${asMs("o.created_at_epoch")} AS created_at_epoch FROM observations o
+      const observationTime = asMs("o.created_at_epoch");
+      const observations = db().prepare(`SELECT o.id, o.type, o.title, o.subtitle, ${observationTime} AS created_at_epoch FROM observations o
         JOIN sdk_sessions s ON o.memory_session_id = s.memory_session_id
-        WHERE s.platform_source = ? AND s.content_session_id = ? AND o.created_at_epoch > ? ORDER BY created_at_epoch, o.id`);
+        WHERE s.platform_source = ? AND s.content_session_id = ? AND ${observationTime} > ? ORDER BY created_at_epoch, o.id`);
       const conversations = details.conversations.map((conversation2) => {
         const [, platform, sessionId] = JSON.parse(conversation2.conversationKey);
         return {
@@ -7786,7 +7727,7 @@ var init_request_groups = __esm({
 import { join as join13 } from "node:path";
 
 // src/integrations/harness-worker.ts
-import { existsSync as existsSync7, readFileSync as readFileSync5 } from "node:fs";
+import { existsSync as existsSync6, readFileSync as readFileSync4 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
 import { join as join8 } from "node:path";
 init_data_dir();
@@ -7808,8 +7749,8 @@ function localApiTokenHeaders(token) {
 function normalizeRemoteTokenHost(value) {
   return typeof value === "string" ? value.trim() : "";
 }
-function comparableHostname(hostname4) {
-  const bare = hostname4.startsWith("[") && hostname4.endsWith("]") ? hostname4.slice(1, -1) : hostname4;
+function comparableHostname(hostname3) {
+  const bare = hostname3.startsWith("[") && hostname3.endsWith("]") ? hostname3.slice(1, -1) : hostname3;
   return bare.toLowerCase();
 }
 function localApiTokenHeadersFor(input2) {
@@ -7859,7 +7800,7 @@ function dataDirectory() {
 }
 function readHarnessSettingsFile(dataDir) {
   try {
-    const document = JSON.parse(readFileSync5(join8(dataDir, "settings.json"), "utf8").replace(/^\uFEFF/, ""));
+    const document = JSON.parse(readFileSync4(join8(dataDir, "settings.json"), "utf8").replace(/^\uFEFF/, ""));
     const nested = document?.env;
     return nested && typeof nested === "object" && !Array.isArray(nested) && Object.keys(nested).some((key) => key.startsWith("CLAUDE_MEM_")) ? nested : document ?? {};
   } catch {
@@ -7941,11 +7882,11 @@ init_paths();
 init_SettingsDefaultsManager();
 init_request_groups();
 import { Database as Database2 } from "bun:sqlite";
-import { existsSync as existsSync13 } from "node:fs";
+import { existsSync as existsSync12 } from "node:fs";
 
 // src/services/work-view/shared-ledger-adapter.mjs
 init_request_groups();
-import { readFileSync as readFileSync11, readdirSync as readdirSync2, mkdirSync as mkdirSync5, renameSync as renameSync3, writeFileSync as writeFileSync2, unlinkSync as unlinkSync2, statSync as statSync7 } from "node:fs";
+import { readFileSync as readFileSync10, readdirSync as readdirSync2, mkdirSync as mkdirSync5, renameSync as renameSync2, writeFileSync as writeFileSync2, unlinkSync as unlinkSync2, statSync as statSync7 } from "node:fs";
 import { join as join12 } from "node:path";
 import { createHash as createHash9, randomUUID as randomUUID3 } from "node:crypto";
 
@@ -8070,12 +8011,9 @@ function judgedStatusFor(recordedStatus, judgedState) {
   return status === recorded ? null : status;
 }
 
-// src/shared/platform-source.ts
-var GROK_BUILD_PLATFORM_SOURCE = "grok-build";
-
 // src/services/work-view/agent-view.mjs
 var PROJECT_KEY = (value) => String(value ?? "").replace(/[A-Z]/g, (c) => c.toLowerCase());
-var PLATFORMS = { codex: "Codex", claude: "Claude Code", gemini: "Gemini CLI", "gemini-cli": "Gemini CLI", "antigravity-cli": "Antigravity CLI", [GROK_BUILD_PLATFORM_SOURCE]: "Grok Build", kimi: "Kimi", "hermes-cli": "Hermes", "pi-agent": "Pi" };
+var PLATFORMS = { codex: "Codex", claude: "Claude Code", gemini: "Gemini CLI", "gemini-cli": "Gemini CLI", kimi: "Kimi" };
 var platformLabel = (platform) => PLATFORMS[platform] ?? compactText(platform, 48) ?? "Unassigned";
 var stamp = (value) => Number.isFinite(Number(value)) && Number(value) > 0 ? new Date(Number(value)).toISOString() : null;
 var fingerprint = (value) => JSON.stringify(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
@@ -8939,7 +8877,7 @@ __export(external_exports, {
   guid: () => guid2,
   hash: () => hash2,
   hex: () => hex2,
-  hostname: () => hostname3,
+  hostname: () => hostname2,
   httpUrl: () => httpUrl,
   iban: () => iban2,
   includes: () => _includes,
@@ -10730,7 +10668,7 @@ __export(regexes_exports, {
   extendedDuration: () => extendedDuration,
   guid: () => guid,
   hex: () => hex,
-  hostname: () => hostname2,
+  hostname: () => hostname,
   html5Email: () => html5Email,
   httpProtocol: () => httpProtocol,
   iban: () => iban,
@@ -10813,7 +10751,7 @@ var cidrv4 = /^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(25[0-5]
 var cidrv6 = /^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/;
 var base64 = /^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$/;
 var base64url = /^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2,3})?$/;
-var hostname2 = /^(?=.{1,253}\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\.?$/;
+var hostname = /^(?=.{1,253}\.?$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[-0-9a-zA-Z]{0,61}[0-9a-zA-Z])?)*\.?$/;
 var domain = /^(?=.{1,253}$)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
 var httpProtocol = /^https?$/;
 var e164 = /^\+[1-9]\d{6,14}$/;
@@ -11621,9 +11559,9 @@ var asciiTabOrNewline = /[\t\n\r]/g;
 function stripTabAndNewline(value) {
   return value.replace(asciiTabOrNewline, "");
 }
-function urlHostnameOk(url3, hostname4) {
-  hostname4.lastIndex = 0;
-  return hostname4.test(url3.hostname);
+function urlHostnameOk(url3, hostname3) {
+  hostname3.lastIndex = 0;
+  return hostname3.test(url3.hostname);
 }
 function urlProtocolOk(url3, protocol) {
   protocol.lastIndex = 0;
@@ -25878,7 +25816,7 @@ __export(schemas_exports2, {
   guid: () => guid2,
   hash: () => hash2,
   hex: () => hex2,
-  hostname: () => hostname3,
+  hostname: () => hostname2,
   httpUrl: () => httpUrl,
   iban: () => iban2,
   instanceof: () => _instanceof,
@@ -26567,8 +26505,8 @@ var ZodCustomStringFormat = /* @__PURE__ */ $constructor("ZodCustomStringFormat"
 function stringFormat(format, fnOrRegex, _params = {}) {
   return _stringFormat(ZodCustomStringFormat, format, fnOrRegex, _params);
 }
-function hostname3(_params) {
-  return _stringFormat(ZodCustomStringFormat, "hostname", hostname2, _params);
+function hostname2(_params) {
+  return _stringFormat(ZodCustomStringFormat, "hostname", hostname, _params);
 }
 function hex2(_params) {
   return _stringFormat(ZodCustomStringFormat, "hex", hex, _params);
@@ -29147,12 +29085,12 @@ function decorateSharedView(view, { database = null, deviceId = "", records: rec
 }
 
 // src/services/work-view/shared-record-store.mjs
-init_CanonicalContent();
+init_canonical_content();
 init_shared_records();
 import { randomUUID as randomUUID2 } from "node:crypto";
 
 // src/services/work-view/shared-redaction.mjs
-init_CanonicalContent();
+init_canonical_content();
 init_redaction();
 init_shared_records();
 var TABLE = "local_shared_work_redactions";
@@ -29162,12 +29100,13 @@ function assertSharedMetadataRedactionSafe(fields, project = void 0) {
   if (project !== void 0 && redactJsonStrings(project, config2) !== project) {
     throw new TypeError("Shared My Work: redaction would change a project identity");
   }
-  const identity = { ...fields };
-  delete identity.payload;
+  const { payload, hash: hash3, base, ...identity } = fields;
   if (canonicalJson(redactJsonStrings(identity, config2)) !== canonicalJson(identity)) {
     throw new TypeError("Shared My Work: redaction would change a protocol identity");
   }
-  if (fields.record !== "entry" && canonicalJson(redactJsonStrings(JSON.parse(fields.payload), config2)) !== fields.payload) {
+  if (fields.record !== "manifest") return;
+  const named = JSON.parse(payload).map(({ kind, key, revision }) => ({ kind, key, revision }));
+  if (canonicalJson(redactJsonStrings(named, config2)) !== canonicalJson(named)) {
     throw new TypeError("Shared My Work: redaction would change a manifest identity");
   }
 }
@@ -29626,7 +29565,7 @@ function publishSharedRecords(db, { deviceId, project, updates, now = Date.now()
 
 // src/services/work-view/shared-ledger-adapter.mjs
 init_shared_records();
-init_CanonicalContent();
+init_canonical_content();
 init_redaction();
 
 // src/services/worker/db-init-retry.ts
@@ -29649,7 +29588,7 @@ var fixedFiles = ["request-groups.json", "story.json", "refresh.json", "agent-wr
 var fileKinds = (name) => name === "request-groups.json" ? ["group", "ignored"] : name === "story.json" ? ["story"] : name === "refresh.json" ? ["refresh"] : name === "agent-written-prompts.json" ? ["exclusion"] : /^progress\/g_[a-f0-9]{12}\.json$/.test(name) ? ["progress"] : [];
 function load(path4) {
   try {
-    const raw = readFileSync11(path4);
+    const raw = readFileSync10(path4);
     if (raw.byteLength > MAX_FILE_BYTES) throw new RangeError("Shared My Work file is over the local import limit");
     return JSON.parse(raw.toString("utf8"));
   } catch (error62) {
@@ -29662,7 +29601,7 @@ function observedFileHash(path4) {
     return digest2(load(path4));
   } catch (error62) {
     if (!(error62 instanceof SyntaxError)) throw error62;
-    return `unparsed:${createHash9("sha256").update(readFileSync11(path4)).digest("hex")}`;
+    return `unparsed:${createHash9("sha256").update(readFileSync10(path4)).digest("hex")}`;
   }
 }
 function writeTemporary(path4, value) {
@@ -29686,7 +29625,7 @@ function removeTemporary(temp) {
 function rawWrite(path4, value) {
   const temp = writeTemporary(path4, value);
   try {
-    renameSync3(temp, path4);
+    renameSync2(temp, path4);
   } finally {
     removeTemporary(temp);
   }
@@ -29995,7 +29934,7 @@ var SharedLedgerAdapter = class {
       this.db.transaction(() => {
         if (this.state(stage.name).pending_json !== JSON.stringify(value)) return;
         if (writeFile) {
-          if (temporary) renameSync3(temporary, path4);
+          if (temporary) renameSync2(temporary, path4);
           else removeFile(path4);
         }
         this.db.prepare("UPDATE my_work_file_state SET observed_hash = ?, pending_json = NULL, pending_delete = 0 WHERE name = ?").run(digest2(value), stage.name);
@@ -30295,63 +30234,16 @@ var SharedLedgerAdapter = class {
 // src/services/work-view/request-groups-cli.mjs
 init_shared_file_hooks();
 
-// src/services/sync/local-device-identity.ts
-init_SettingsDefaultsManager();
-init_settings_document();
-init_shared_records();
-init_logger();
+// src/shared/local-device-identity.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-function validIdentity(value) {
-  if (!value.trim() || Buffer.byteLength(value, "utf8") > 128 || value.includes("\0")) {
-    throw new Error("Local device identity is invalid");
-  }
+function ensureLocalDeviceIdentity(db, _settingsPath, configuredId = "") {
+  const tableExists = Boolean(db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_work_view_identity'").get());
+  const pinned = tableExists ? db.query("SELECT device_id FROM local_work_view_identity WHERE singleton=1").get()?.device_id : void 0;
+  if (pinned) return pinned;
+  const value = configuredId.trim() || randomUUID4();
+  db.exec("CREATE TABLE IF NOT EXISTS local_work_view_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), device_id TEXT NOT NULL)");
+  db.query("INSERT OR REPLACE INTO local_work_view_identity(singleton,device_id) VALUES(1,?)").run(value);
   return value;
-}
-function recordedIdentities(db, settingsPath, configuredId, pinned) {
-  const settingsId = SettingsDefaultsManager.loadFromFile(settingsPath, true, { readOnly: true }).CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID;
-  const identities = new Set([pinned, configuredId, settingsId].filter((value) => Boolean(value)).map(validIdentity));
-  try {
-    const writers2 = db.query(`SELECT DISTINCT json_extract(fields, '$.writer') AS writer FROM work_state_entries
-      WHERE origin_device_id IS NULL AND ${sharedWorkListSql("list_name")} AND json_valid(fields)`).all();
-    for (const { writer } of writers2) {
-      if (typeof writer !== "string") throw new Error("Native shared work has an invalid device identity");
-      identities.add(validIdentity(writer));
-    }
-  } catch (error62) {
-    if (!/no such (table|column)/i.test(String(error62.message))) throw error62;
-  }
-  if (identities.size > 1) throw new Error("Local device identity conflicts with saved work; reconnect or restore the original identity before writing");
-  return { settingsId, identity: [...identities][0] };
-}
-var pinnedIdentity = (db) => db.query("SELECT device_id FROM local_work_view_identity WHERE singleton=1").get()?.device_id;
-function ensureLocalDeviceIdentity(db, settingsPath, configuredId = "") {
-  const confirmed = db.transaction(() => {
-    if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_work_view_identity'").get()) return null;
-    const pinned = pinnedIdentity(db);
-    if (!pinned) return null;
-    const { settingsId, identity } = recordedIdentities(db, settingsPath, configuredId, pinned);
-    return settingsId === pinned && identity === pinned ? pinned : null;
-  })();
-  if (confirmed) return confirmed;
-  return db.transaction(() => {
-    db.exec("CREATE TABLE IF NOT EXISTS local_work_view_identity (singleton INTEGER PRIMARY KEY CHECK(singleton=1), device_id TEXT NOT NULL)");
-    const pinned = pinnedIdentity(db);
-    const { settingsId, identity } = recordedIdentities(db, settingsPath, configuredId, pinned);
-    const deviceId = identity ?? randomUUID4();
-    if (settingsId !== deviceId) {
-      const result = updateSettingsDocument(settingsPath, { CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: deviceId }, SettingsDefaultsManager.getAllDefaults());
-      if (result.status === "refused") {
-        const cause = result.error instanceof Error ? result.error : new Error(String(result.error));
-        if (pinned) {
-          logger.warn("DB", "Could not save the local device identity to settings; using the identity saved in the database", { settingsPath }, cause);
-        } else {
-          throw new Error(`Could not save the local device identity to ${settingsPath}: ${cause.message}. If this file is not valid JSON, repair or delete it, then restart claude-mem.`, { cause });
-        }
-      }
-    }
-    if (!pinned) db.query("INSERT INTO local_work_view_identity(singleton,device_id) VALUES(1,?)").run(deviceId);
-    return deviceId;
-  }).immediate();
 }
 
 // src/services/sqlite/connection.ts
@@ -30374,7 +30266,7 @@ async function saveFocus(body) {
   return JSON.parse(text6);
 }
 var settings = SettingsDefaultsManager.loadFromFile(join13(resolveDataDir(), "settings.json"), true, { readOnly: true });
-var localDeviceId = settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID ?? "";
+var localDeviceId = "";
 var sharedDatabase = null;
 var stopSharedWriter = null;
 var writes = [];
@@ -30406,7 +30298,7 @@ function openSharedWriter() {
   sharedDatabase.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
   let adapter;
   try {
-    localDeviceId = ensureLocalDeviceIdentity(sharedDatabase, join13(resolveDataDir(), "settings.json"), localDeviceId);
+    localDeviceId = ensureLocalDeviceIdentity(sharedDatabase, void 0, localDeviceId);
     adapter = new SharedLedgerAdapter(sharedDatabase, {
       directory: join13(resolveDataDir(), "work-view"),
       deviceId: localDeviceId,
@@ -30454,7 +30346,7 @@ var print = (value) => {
 `;
 };
 try {
-  if (settings.CLAUDE_MEM_WORK_VIEW_SHARED_STATE === "true" && writesLedger && existsSync13(join13(resolveDataDir(), "claude-mem.db"))) openSharedWriter();
+  if (writesLedger && existsSync12(join13(resolveDataDir(), "claude-mem.db"))) openSharedWriter();
   await runCli(process.argv.slice(2), { saveFocus, localDeviceId, print });
 } catch (error62) {
   console.error(error62.message);

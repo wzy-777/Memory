@@ -37,7 +37,6 @@ import { logger } from '../utils/logger.js';
 import { loadFromFileOnce } from '../shared/hook-settings.js';
 import { isObserverCaptureEnabled } from '../shared/observer-capture.js';
 import { isPluginDisabledInCodexConfig } from '../shared/plugin-state.js';
-import { GROK_BUILD_PLATFORM_SOURCE } from '../shared/platform-source.js';
 
 export interface HookCommandOptions {
   skipExit?: boolean;
@@ -73,19 +72,8 @@ export function isNonBlockingHookInputError(error: unknown): boolean {
     (lower.includes('missing') || lower.includes('does not exist'));
 }
 
-/**
- * The host the handlers record. Grok Build loads the Claude Code plugin, so its
- * hooks arrive as `hook claude-code <event>` and keep the claude-code adapter,
- * which reads Grok's camelCase payload. Grok sets GROK_HOOK_EVENT in every hook's
- * environment, which tells its sessions apart from Claude Code's (#6419).
- */
-export function hookHostPlatform(platform: string, environment: NodeJS.ProcessEnv = process.env): string {
-  if (platform === 'claude-code') {
-    if (environment.GROK_HOOK_EVENT) return GROK_BUILD_PLATFORM_SOURCE;
-    // Cursor can run a Claude-format marketplace plugin. The plugin root and
-    // version supplied by the host distinguish it from Claude in an IDE shell.
-    if (environment.CURSOR_VERSION && environment.CURSOR_PLUGIN_ROOT) return 'cursor';
-  }
+/** The host the handlers record. */
+export function hookHostPlatform(platform: string, _environment: NodeJS.ProcessEnv = process.env): string {
   return platform;
 }
 

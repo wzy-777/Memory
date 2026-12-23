@@ -35,7 +35,7 @@ function codexTokenCount(at: number, total: number, last: number) {
   return { timestamp: iso(at), type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: { input_tokens: total, cached_input_tokens: 0, output_tokens: 0, total_tokens: total }, last_token_usage: { total_tokens: last } } } };
 }
 
-/** Claude Code, Codex, Gemini CLI, OpenCode and Antigravity CLI files, as their agents write them. */
+/** Claude Code, Codex, Gemini CLI and OpenCode files, as their agents write them. */
 function writeAgentFiles(firstUseAt: number): void {
   // Claude Code: one message written once per content block (same id, counts once); one before the window.
   write('.claude/projects/-home-test-app/s1.jsonl', lines([
@@ -76,8 +76,6 @@ function writeAgentFiles(firstUseAt: number): void {
   database.run('INSERT INTO message VALUES (?, ?, ?, ?)', ['o1', 'os1', NOW - DAY, JSON.stringify({ role: 'assistant', tokens: { input: 50, output: 5, reasoning: 5, cache: { read: 40, write: 0 } } })]);
   database.run('INSERT INTO message VALUES (?, ?, ?, ?)', ['o0', 'os1', NOW - DAY, JSON.stringify({ role: 'user' })]);
   database.close();
-  // Antigravity CLI: typed history only, no token counts.
-  write('.gemini/antigravity-cli/history.jsonl', lines([{ display: 'hello', timestamp: NOW - DAY, workspace: '/home/test/app' }]));
 }
 
 const CLAUDE_IN_WINDOW = (2 + 1000 + 5000 + 300) + (10 + 6000 + 90) + (100 + 100);
@@ -98,9 +96,8 @@ describe('token usage reader', () => {
     writeAgentFiles(SINCE - 5 * DAY);
     const usage = await scan();
     expect(tokensByAgent(usage.agents)).toEqual({
-      'claude-code': CLAUDE_IN_WINDOW, codex: CODEX_IN_WINDOW, 'gemini-cli': GEMINI_IN_WINDOW, 'antigravity-cli': 0, opencode: OPENCODE_IN_WINDOW,
+      'claude-code': CLAUDE_IN_WINDOW, codex: CODEX_IN_WINDOW, 'gemini-cli': GEMINI_IN_WINDOW, opencode: OPENCODE_IN_WINDOW,
     });
-    expect(usage.agents.find(agent => agent.id === 'antigravity-cli')).toMatchObject({ detected: true, recordsTokens: false });
     expect(usage.agents.find(agent => agent.id === 'claude-code')).toMatchObject({ historyStartsBeforeWindow: true, firstRecordAt: iso(SINCE - 5 * DAY) });
 
     const summary = summarizeTokenUsage(usage, null);

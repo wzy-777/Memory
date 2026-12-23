@@ -215,14 +215,14 @@ describe('missing-cwd log level depends on whether the session has a project', (
   }
 
   it('a host with no checkout whose session init set the project logs at debug, not error', async () => {
-    // ODS and other HTTP hosts have no checkout: init names the project and
+    // HTTP hosts have no checkout: init names the project and
     // every observation arrives without a cwd. That is expected, not a fault.
-    store.createSDKSession('ods-no-checkout', 'ods/abc123', 'first prompt', undefined, 'ods');
+    store.createSDKSession('http-host-no-checkout', 'http-host/abc123', 'first prompt', undefined, 'http-host');
 
     const result = await ingestObservation({
-      contentSessionId: 'ods-no-checkout',
-      platformSource: 'ods',
-      toolName: 'ODSConversation',
+      contentSessionId: 'http-host-no-checkout',
+      platformSource: 'http-host',
+      toolName: 'Conversation',
       toolInput: { request: 'x' },
       toolResponse: { answer: 'y' },
     });
@@ -231,7 +231,7 @@ describe('missing-cwd log level depends on whether the session has a project', (
     expect(sessionManager.queueObservation).toHaveBeenCalledTimes(1);
     expect(missingCwdCalls(loggerSpies[3])).toHaveLength(0);
     expect(missingCwdCalls(loggerSpies[0])).toHaveLength(1);
-    expect(projectOf('ods-no-checkout')).toBe('ods/abc123');
+    expect(projectOf('http-host-no-checkout')).toBe('http-host/abc123');
   });
 
   it('a missing cwd with no project from init still logs an error', async () => {

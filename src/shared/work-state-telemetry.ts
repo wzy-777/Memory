@@ -1,4 +1,4 @@
-import { GROK_BUILD_PLATFORM_SOURCE, normalizePlatformSource } from './platform-source.js';
+import { normalizePlatformSource } from './platform-source.js';
 
 export type WorkStateTool = 'read' | 'write' | 'native_todo';
 export type WorkStateOutcome = 'ok' | 'error' | 'excluded' | 'disabled' | 'unknown';
@@ -14,7 +14,7 @@ export interface WorkStateAttribution {
   enqueuedAtEpochMs?: number;
 }
 
-const PLATFORMS = new Set(['claude', 'codex', 'cursor', 'devin', 'kimi', 'kiro', 'mcode', 'muse-code', 'atomcode', 'antigravity-cli', 'gemini', GROK_BUILD_PLATFORM_SOURCE, 'grok-bot', 'hermes', 'opencode', 'openclaw', 'omp', 'pi', 'qwen', 'windsurf', 'zcode']);
+const PLATFORMS = new Set(['claude', 'codex', 'devin', 'kimi', 'kiro', 'mcode', 'muse-code', 'atomcode', 'gemini', 'grok-bot', 'opencode', 'qwen', 'zcode']);
 
 /** No default to Claude: missing host attribution really is unknown. */
 export function workStatePlatform(value?: string): string {

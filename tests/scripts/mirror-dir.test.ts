@@ -319,26 +319,19 @@ describe('marketplace sync excludes', () => {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, contents);
     };
-    write(source, 'dist/pi-extension/index.js', 'new Pi bundle');
-    write(source, 'dist/pi-extension/TYPEBOX-LICENSE.txt', 'Pi attribution');
     write(source, 'dsh/lib/index.js', 'new DSH bundle');
     write(source, 'dist/npx-cli/index.js', 'excluded CLI output');
-    write(source, 'dist/pi-extension/node_modules/dep/index.js', 'excluded dependency');
-    write(dest, 'dist/pi-extension/index.js', 'old Pi');
-    write(dest, 'dist/pi-extension/removed.js', 'stale Pi file');
+    write(source, 'dsh/lib/node_modules/dep/index.js', 'excluded dependency');
     write(dest, 'dsh/lib/index.js', 'old DSH');
     write(dest, 'dsh/lib/removed.js', 'stale DSH file');
     write(dest, 'dist/other-cache/cached.js', 'preserved ignored cache');
 
     mirrorMarketplace(source, dest);
 
-    expect(readFileSync(join(dest, 'dist/pi-extension/index.js'), 'utf8')).toBe('new Pi bundle');
-    expect(readFileSync(join(dest, 'dist/pi-extension/TYPEBOX-LICENSE.txt'), 'utf8')).toBe('Pi attribution');
     expect(readFileSync(join(dest, 'dsh/lib/index.js'), 'utf8')).toBe('new DSH bundle');
-    expect(existsSync(join(dest, 'dist/pi-extension/removed.js'))).toBe(false);
     expect(existsSync(join(dest, 'dsh/lib/removed.js'))).toBe(false);
     expect(existsSync(join(dest, 'dist/npx-cli'))).toBe(false);
-    expect(existsSync(join(dest, 'dist/pi-extension/node_modules'))).toBe(false);
+    expect(existsSync(join(dest, 'dsh/lib/node_modules'))).toBe(false);
     expect(readFileSync(join(dest, 'dist/other-cache/cached.js'), 'utf8')).toBe('preserved ignored cache');
   });
 

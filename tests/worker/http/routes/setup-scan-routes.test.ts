@@ -104,30 +104,6 @@ describe('setup scan endpoints', () => {
     expect((await (await fetch(`${origin}/api/setup/scan`)).json()).phase).toBe('idle');
   });
 
-  it('keeps a failed extraction stopped until an explicit start and then completes the retry', async () => {
-    const setupScan = scanWithFixtures();
-    const attempts: boolean[] = [];
-    const message = 'Hosted setup failed (HTTP 503): Please try again later.';
-    setupScan.setExtractor(async (_prompts, improveProduct) => {
-      attempts.push(improveProduct);
-      if (attempts.length === 1) throw new Error(message);
-    });
-    await start(setupScan);
-    expect((await postScan(undefined, '{"improveProduct":false}')).status).toBe(202);
-    await setupScan.finished();
-    await setupScan.confirmUpload(true);
-    const failed = await (await fetch(`${origin}/api/setup/scan`)).json();
-    expect(failed).toMatchObject({ phase: 'failed', done: true, error: message });
-    expect(attempts).toEqual([false]);
-
-    expect((await postScan()).status).toBe(202);
-    await setupScan.finished();
-    await setupScan.confirmUpload(true);
-    const retried = await (await fetch(`${origin}/api/setup/scan`)).json();
-    expect(retried).toMatchObject({ phase: 'done', done: true, error: null, improveProduct: false, added: 0 });
-    expect(attempts).toEqual([false, false]);
-  });
-
   it('start the scan, stream its progress on the work view events, and report where prompts came from', async () => {
     await start(scanWithFixtures());
     let connected!: () => void;
@@ -142,12 +118,11 @@ describe('setup scan endpoints', () => {
     expect(percents).toEqual([...percents].sort((left, right) => left - right));
 
     const state = await (await fetch(`${origin}/api/setup/scan`)).json();
-    expect(state).toMatchObject({ phase: 'done', done: true, percent: 100, added: 13 });
+    expect(state).toMatchObject({ phase: 'done', done: true, percent: 100, added: 11 });
     expect(state.agents.map((agent: any) => [agent.id, agent.label, agent.detected, agent.prompts, agent.fromMemory, agent.fromTranscripts])).toEqual([
       ['claude-code', 'Claude Code', true, 5, 0, 5],
       ['codex', 'Codex', true, 1, 0, 1],
       ['gemini-cli', 'Gemini CLI', true, 4, 0, 4],
-      ['antigravity-cli', 'Antigravity CLI', true, 2, 0, 2],
       ['opencode', 'OpenCode', true, 1, 0, 1],
     ]);
   });

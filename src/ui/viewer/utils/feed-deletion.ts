@@ -19,15 +19,12 @@ export function describeDeleteFailure(status: number): string {
   if (status === 404) {
     return 'Not deleted: this memory was synced from another device (delete it there), or it is already gone.';
   }
-  if (status === 503) {
-    return 'Not deleted: cloud sync is unavailable, so the delete could not be recorded for your other devices. Try again once sync reconnects.';
-  }
   return `Not deleted: the worker answered HTTP ${status}.`;
 }
 
 /**
  * How long a card waits for the worker to answer a delete. The worker answers at once:
- * one SQLite statement, with a cloud delete only queued (DataRoutes.deleteSyncedContent);
+ * one SQLite statement (DataRoutes);
  * 30 page reads of the owner's live worker took 1-210 ms (2026-11-16). No answer in 10 s
  * means it is stuck, and 10 s is what the viewer gives every page read from the worker
  * (PAGINATION_REQUEST_TIMEOUT_MS).

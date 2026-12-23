@@ -46,8 +46,6 @@ const KEYS = {
   Escape: { code: 'Escape', keyCode: 27, text: undefined }, ArrowDown: { code: 'ArrowDown', keyCode: 40, text: undefined },
   ArrowUp: { code: 'ArrowUp', keyCode: 38, text: undefined },
 } as const;
-/** A name the test machine's resolver sends to the fixture server, so the page counts as served by the cloud viewer. */
-const CLOUD_HOSTNAME = 'cloud-viewer.test';
 
 let server: ReturnType<typeof Bun.serve> | undefined;
 let fixtureUrl = '';
@@ -499,8 +497,7 @@ async function chooseInWorkspace(row: string, option: string) {
     // since no feed was read: the fixture's source is the sample, so it says that, as Machine and sync does.
     expect(await page!.evaluate(`[document.querySelector('main h1').textContent, !!document.querySelector('main [role="alert"]')]`)).toEqual(['Workspace', false]);
     const rows: { title: string; name: string }[] = await page!.evaluate(WORKSPACE_ROWS);
-    expect(rows.map((row) => row.title)).toEqual(['Theme', 'Language', 'Focus area artwork', 'Machine and sync', 'TeamBrain sharing', 'Memory viewer', 'Memory settings', 'Team view', 'Help and feedback', 'Developer options']);
-    expect(rows.find((row) => row.title === 'Machine and sync')?.name).toBe('Machine and sync Sample data · not your work');
+    expect(rows.map((row) => row.title)).toEqual(['Theme', 'Language', 'Focus area artwork', 'Memory viewer', 'Memory settings', 'Help and feedback', 'Developer options']);
     await page!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
     await chooseInWorkspace('Theme', 'Dark mode');
     expect(await page!.evaluate('[window.isDark(), window.savedTheme()]')).toEqual([true, 'dark']);
@@ -530,12 +527,12 @@ async function chooseInWorkspace(row: string, option: string) {
     // "…" is marked while Workspace is shown; no place is.
     expect(currentPlace(await page!.evaluate('window.headerControls()'))).toEqual(['Workspace']);
     const rows: { title: string; name: string; expanded: string | null; height: number }[] = await page!.evaluate(WORKSPACE_ROWS);
-    expect(rows.map((row) => row.title)).toEqual(['Theme', 'Language', 'Focus area artwork', 'Machine and sync', 'TeamBrain sharing', 'Memory viewer', 'Memory settings', 'Team view', 'Help and feedback', 'Developer options']);
+    expect(rows.map((row) => row.title)).toEqual(['Theme', 'Language', 'Focus area artwork', 'Memory viewer', 'Memory settings', 'Help and feedback', 'Developer options']);
     // A choice says its value on its row: the theme in use (System, from the OS) and the language.
     expect(rows.slice(0, 2).map((row) => row.name)).toEqual(['Theme System', 'Language English']);
-    // This computer's rows go somewhere: Machine and sync in the page, and Memory's own pages.
+    // This computer's rows go to Memory's own pages.
     expect(await page!.evaluate(`[...document.querySelectorAll('main a[href].rounded-none')].map((link) => { const url = new URL(link.href); url.searchParams.delete('source'); return url.pathname + url.search + url.hash; })`))
-      .toEqual(['/?view=machine', '/?view=teambrain', '/viewer', '/viewer#/settings']);
+      .toEqual(['/viewer', '/viewer#/settings']);
     // Account & billing is for the cloud viewer only; the star count and the team plan promotion left with the menu.
     expect(rows.some((row) => row.name.startsWith('Account & billing'))).toBe(false);
     expect(await page!.evaluate(`document.querySelectorAll('[data-star-count]').length`)).toBe(0);
@@ -802,26 +799,6 @@ const ARTWORK_DONE = `[...document.querySelectorAll('main img')].every((image) =
     expect(fixtureErrors).toEqual([]);
   } finally { await closeShell(); }
   // About 2s here (2026-11-28); 30s for a slow CI runner.
-}, 30_000);
-
-(chromeExecutablePath ? it : it.skip)('on the cloud viewer, Account & billing is a named, translated row of Workspace; on this computer it is not there', async () => {
-  await openShell({ hostname: CLOUD_HOSTNAME });
-  try {
-    await desktop();
-    await openWorkspace();
-    // The middle panel is the cloud viewer, as Machine and sync calls it there: the page reads no computer of yours.
-    expect(await page!.evaluate(`[...document.querySelectorAll('main h2')].map((heading) => heading.textContent)`)).toEqual(['Appearance', 'Cloud viewer', 'Tools and support']);
-    const row = `document.querySelector('main a[href="https://cmem.ai/account"]')`;
-    expect((await accessibleText(row)).name).toBe('Account & billing');
-    expect(await page!.evaluate(`${row}.offsetHeight`)).toBeGreaterThanOrEqual(40);
-    // Rule 4: through t(), in the reader's language.
-    await page!.evaluate("window.setLocale('fr')");
-    await page!.settle();
-    expect((await accessibleText(row)).name).toBe('Compte et facturation');
-    await page!.evaluate("window.setLocale('en')");
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeShell(); }
-  // 1.1–1.3s here (2026-11-28, three runs); 30s for a slow CI runner.
 }, 30_000);
 
 (chromeExecutablePath ? it : it.skip)('the bar\'s places and Workspace\'s rows are named by their visible words in every language (label in name)', async () => {
@@ -1108,7 +1085,7 @@ const LINE_UNDER_TITLE = `(() => {
   return before && (before.matches('h1') || before.querySelector(':scope > h1')) ? line : null;
 })()`;
 
-(chromeExecutablePath ? it : it.skip)('a failed review is one line under the title of each page that showed the refresh banner, and Review details opens Machine and sync', async () => {
+(chromeExecutablePath ? it : it.skip)('a failed review is one line under the title of each page that showed the refresh banner, and Review details opens This computer', async () => {
   await openShell({ query: `&sample-state=refresh-failed` });
   try {
     await desktop();
@@ -1138,7 +1115,7 @@ const LINE_UNDER_TITLE = `(() => {
     expect(line).toContain('Review failed at');
     expect(line).toContain('Last reviewed at');
     await page!.evaluate(`[...${lineUnderTitle}.querySelectorAll('a[href]')].find((link) => link.textContent.trim() === 'Review details').click()`);
-    await waitFor(`new URLSearchParams(location.search).get('view') === 'machine' && document.querySelector('[data-focus-review=failed]')`, 'Machine and sync with the failed review');
+    await waitFor(`new URLSearchParams(location.search).get('view') === 'machine' && document.querySelector('main h1')?.textContent === 'This computer'`, 'This computer from Review details');
     expect(await page!.evaluate(`[document.querySelectorAll('[data-review-failed-line]').length, document.querySelector('main nav[aria-label="Breadcrumb"] a')?.textContent ?? null]`)).toEqual([0, 'Workspace']);
     expect(fixtureErrors).toEqual([]);
   } finally { await closeShell(); }
@@ -1159,30 +1136,4 @@ const LINE_UNDER_TITLE = `(() => {
     expect(fixtureErrors).toEqual([]);
   } finally { await closeShell(); }
   // 0.9s here (2026-11-28, three runs); 30s for a slow CI runner.
-}, 30_000);
-
-(chromeExecutablePath ? it : it.skip)('Machine and sync\'s Focus review says when the goals run last finished, and when its result could not be read, what failed', async () => {
-  const goalsRun = `document.querySelector('main [data-goals-run]')`;
-  await openShell();
-  try {
-    await desktop();
-    await page!.evaluate(`window.store.getState().goToPage('machine')`);
-    await waitFor(goalsRun, 'the goals run on Machine and sync');
-    expect(await page!.evaluate(`[${goalsRun}.dataset.goalsRun, ${goalsRun}.innerText.replace(/\\s+/g, ' ').trim()]`))
-      .toEqual(['read', 'Last goals run Today, 11:02 am Suggested and Past focus come from it. Ran on MacBook Pro.']);
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeShell(); }
-  await openShell({ query: '&sample-state=months-unreadable' });
-  try {
-    await desktop();
-    await page!.evaluate(`window.store.getState().goToPage('machine')`);
-    await waitFor(goalsRun, 'the goals run on Machine and sync');
-    expect(await page!.evaluate(`[${goalsRun}.dataset.goalsRun, ${goalsRun}.querySelector('p').textContent]`)).toEqual(['unreadable', 'The last goals run could not be read.']);
-    // What failed is one press away, folded (G17).
-    expect(await page!.evaluate(`${goalsRun}.innerText.includes('owner-goals/2026-10-18')`)).toBe(false);
-    await page!.evaluate(`[...${goalsRun}.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Technical details').click()`);
-    await waitFor(`${goalsRun}.innerText.includes('owner-goals/2026-10-18 is unreadable')`, 'the cause under Technical details');
-    expect(fixtureErrors).toEqual([]);
-  } finally { await closeShell(); }
-  // 2.3–2.4s for its two Chromes here (2026-11-28, three runs); 30s for a slow CI runner.
 }, 30_000);

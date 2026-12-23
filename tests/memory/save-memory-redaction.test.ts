@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { saveMemory } from '../../src/services/memory/save-memory.js';
 import { SessionStore } from '../../src/services/sqlite/SessionStore.js';
 import { _resetRedactionConfigCache } from '../../src/utils/redaction.js';
-import { getNativeContentOperation } from '../../src/services/sync/CloudSync.js';
 import { SettingsDefaultsManager } from '../../src/shared/SettingsDefaultsManager.js';
 import { NOTION_PROPERTIES, getNotionExporter, resetNotionExporterForTests } from '../../src/services/integrations/NotionExporter.js';
 
@@ -194,15 +193,6 @@ describe('saveMemory redaction', () => {
       expect(row.metadata).toContain('fp-x');
       const replay = saveMemory(manager as any, 'notes', input);
       expect(replay.id).toBe(first.id);
-    } finally { store.close(); }
-  });
-
-  it('keeps the secret out of the real cloud sync body when enabled', () => {
-    const { manager, store } = fakeManager();
-    try {
-      const result = saveMemory(manager as any, 'notes', { text: `token ${SECRET} done`, metadata: { note: `see ${SECRET}` } });
-      const body = getNativeContentOperation(store.db, 'observation', String(result.id), 'test-device')!.operation.body;
-      expect(body).not.toContain(SECRET);
     } finally { store.close(); }
   });
 

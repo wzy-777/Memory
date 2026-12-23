@@ -81,8 +81,7 @@ import { DB_FILENAME, resolveDataDir } from '../../shared/paths.js';
 import { paths } from '../../shared/paths.js';
 import { isPidAlive } from '../../supervisor/process-registry.js';
 import { USER_SETTINGS_PATH } from '../../shared/paths.js';
-import { CANONICAL_CLOUD_SYNC_HUB_URL, SettingsDefaultsManager, type SettingsDefaults } from '../../shared/SettingsDefaultsManager.js';
-import { checkCloudSyncHubUrl, isCloudSyncConfigured } from '../../shared/cloud-sync-hub-url.js';
+import { SettingsDefaultsManager, type SettingsDefaults } from '../../shared/SettingsDefaultsManager.js';
 import { SNAPSHOT_FILE_PATTERN } from '../../services/backup/snapshot-files.js';
 import { checkWindowsGitBash } from '../utils/windows-git-bash-preflight.js';
 import {
@@ -1281,32 +1280,13 @@ export function databaseFileCheck(
   };
 }
 
-type CloudSyncSettings = Pick<SettingsDefaults, 'CLAUDE_MEM_CLOUD_SYNC_TOKEN' | 'CLAUDE_MEM_CLOUD_SYNC_USER_ID' | 'CLAUDE_MEM_CLOUD_SYNC_HUB_URL'>;
-
-/**
- * Cloud Sync as the worker resolves it: the shared configured predicate and
- * hub URL check. Only the hub's host is printed: doctor output gets pasted
- * into public issues, and a URL can carry credentials or a token query.
- */
-function describeCloudSync(settings: CloudSyncSettings): { text: string; refused: boolean } {
-  if (!isCloudSyncConfigured(settings)) {
-    if ((settings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL ?? '').trim() === '') return { text: 'Cloud Sync: off', refused: false };
-    const missing = (settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN ?? '') === '' ? 'no token' : 'no user id';
-    return { text: `Cloud Sync: off (${missing})`, refused: false };
-  }
-  const hub = checkCloudSyncHubUrl(settings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL);
-  if (hub.refusal) return { text: hub.refusal, refused: true };
-  if (hub.url === CANONICAL_CLOUD_SYNC_HUB_URL) return { text: 'Cloud Sync: canonical hub', refused: false };
-  return { text: `Cloud Sync: custom hub (${new URL(hub.url).host})`, refused: false };
-}
-
 /**
  * Report the settings file a user can actually fix: missing, unreadable or
- * unparsable, plus Cloud Sync as the worker resolves it. A UTF-8 BOM is fine:
- * the loader strips it. Not required: a settings problem must be visible
- * without turning `doctor` into a failing gate for every install.
+ * unparsable. A UTF-8 BOM is fine: the loader strips it. Not required: a
+ * settings problem must be visible without turning `doctor` into a failing
+ * gate for every install.
  */
-export function settingsFileCheck(settingsPath: string, settings: CloudSyncSettings): CheckResult {
+export function settingsFileCheck(settingsPath: string, _settings?: unknown): CheckResult {
   const name = 'Settings file';
   if (!existsSync(settingsPath)) {
     return { name, status: 'warn', detail: `not found at ${settingsPath} — defaults apply`, required: false };
@@ -1326,8 +1306,7 @@ export function settingsFileCheck(settingsPath: string, settings: CloudSyncSetti
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { name, status: 'fail', detail: 'not a JSON object — readers fall back to defaults', required: false };
   }
-  const sync = describeCloudSync(settings);
-  return { name, status: sync.refused ? 'warn' : 'ok', detail: `valid JSON · ${sync.text}`, required: false };
+  return { name, status: 'ok', detail: 'valid JSON', required: false };
 }
 
 export async function legacyChromaCheck(dataDir: string): Promise<CheckResult | null> {
@@ -1500,7 +1479,7 @@ export async function runDoctorCommand(): Promise<void> {
   // seeding or migrating the file.
   const persistedDoctorSettings = SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH, false, { readOnly: true });
   const doctorSettings = SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH, true, { readOnly: true });
-  checks.push(settingsFileCheck(USER_SETTINGS_PATH, doctorSettings));
+  checks.push(settingsFileCheck(USER_SETTINGS_PATH));
   const compatEffective = resolveOpenAICompatEffectiveEndpoint(doctorSettings);
   const compatPreset = compatEffective.preset;
   const compatConfiguredModel = compatEffective.model;

@@ -7,7 +7,6 @@ on:
       - 'tests/**'
       - 'plugin/scripts/**'
       - 'plugin/skills/**'
-      - 'hermes/**'
       - 'scripts/**'
       - 'tests/scripts/**'
       - 'package.json'
@@ -74,14 +73,14 @@ jobs:
       # changes, so a Windows-only drift could reach a release unnoticed.
       - run: npm run check:postinstall-allowlist
 
-      # The Linux lane runs both Python suites (ci.yml); Windows never did, which is how three POSIX
-      # path assumptions in the agent-cost-report skill and two in tests/hermes went unnoticed. The
+      # The Linux lane runs the Python suite (ci.yml); Windows never did, which is how three POSIX
+      # path assumptions in the agent-cost-report skill went unnoticed. The
       # interpreter is pinned rather than taken from the image, and discovery matches Linux.
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
 
-      - name: Python suites (agent-cost-report skill, Hermes provider)
+      - name: Python suite (agent-cost-report skill)
         shell: pwsh
         run: |
           # The cost-report package opens America/Los_Angeles through zoneinfo at import time, and
@@ -89,8 +88,6 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet tzdata
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -m unittest discover -s plugin/skills/agent-cost-report/scripts/tests -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s tests/hermes -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Hook compatibility with Git Bash and Windows overrides
@@ -113,7 +110,7 @@ jobs:
         shell: pwsh
         run: |
           $bun = Join-Path $env:USERPROFILE '.bun\bin\bun.exe'
-          & $bun test tests/services/smart-file-read/path-search.test.ts tests/services/agent-runner/detect.test.ts tests/services/integrations/spawn-contract-windows.test.ts tests/antigravity-cli-compat.test.ts --timeout 120000
+          & $bun test tests/services/smart-file-read/path-search.test.ts tests/services/agent-runner/detect.test.ts tests/services/integrations/spawn-contract-windows.test.ts --timeout 120000
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $bun test tests/work-view/request-first.test.ts --test-name-pattern 'built request-progress skill'
 
@@ -197,7 +194,7 @@ jobs:
       # zero bootstrap/HTTP/task calls. They only ran on Linux (the test-lanes
       # check gate) until the 0o600 mode assertion and fixture caps were fixed
       # for Windows; run them here so installer regressions ship unseen on no
-      # lane. The Pi+DSH detection describe stays skipped (needs real installs).
+      # lane. The DSH detection describe stays skipped (needs a real install).
       - name: Runtime recovery on Windows Node
         shell: pwsh
         run: |
@@ -242,9 +239,6 @@ jobs:
           }
           if (-not (Test-Path (Join-Path $dep 'index.js'))) {
             throw 'sync deleted installed deps that --delete protected'
-          }
-          if (Test-Path (Join-Path $marketplace 'services/sync-hub')) {
-            throw 'sync copied the excluded services/sync-hub tree'
           }
 
       # worker:logs replaced `tail -n 50` + `date +%F`, neither of which exists

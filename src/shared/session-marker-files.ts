@@ -1,7 +1,6 @@
 // Per-session marker files for hook gates: one empty-ish file per key under
 // <data dir>/state/<directoryName>/, so a fact about a session survives across
-// the short-lived hook processes (kimi-context-gate,
-// codex-compaction-gate, cursor-context-gate).
+// the short-lived hook processes (kimi-context-gate, codex-compaction-gate).
 //
 // Fail-open throughout: a filesystem error must never break a hook. Errors are
 // logged and reported as "no marker"; each gate documents what that means for it.

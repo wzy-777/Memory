@@ -332,23 +332,9 @@ export function extractLastAssistantTurn(
 }
 
 /**
- * Antigravity CLI (`agy`) transcript node types → chat roles. Its
- * `brain/<session>/.system_generated/logs/transcript.jsonl` lines are shaped
- * `{step_index, source, type, content}` with the text at the TOP LEVEL
- * (`content`), not under `message.content` (issue #4057). Only PLANNER_RESPONSE
- * carries the assistant's final text — RUN_COMMAND / VIEW_FILE / etc. also
- * carry `source: 'MODEL'`, so we discriminate on `type`, never on `source`.
- */
-const ANTIGRAVITY_TYPE_TO_ROLE: Record<string, 'user' | 'assistant'> = {
-  USER_INPUT: 'user',
-  PLANNER_RESPONSE: 'assistant',
-};
-
-/**
  * Reduce a message content value to plain text. Returns `null` for an unknown
  * shape so callers can skip the line (rather than treating it as empty text).
- * Handles a top-level string, a Claude-style content array (`{type:'text',text}`),
- * and a generic `{text}` array (Antigravity, when content isn't a bare string).
+ * Handles a top-level string and a Claude-style content array (`{type:'text',text}`).
  */
 export function contentToText(msgContent: unknown): string | null {
   if (typeof msgContent === 'string') return msgContent;
@@ -452,44 +438,6 @@ function* coalesceKimiAssistantSteps(
   if (isFirstChunkOfFile && state.uuid !== undefined) yield completeStep();
 }
 
-function unwrapAntigravityArg(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (typeof parsed === 'string') return parsed.trim() || undefined;
-    } catch {
-      return trimmed.slice(1, -1).trim() || undefined;
-    }
-  }
-  return trimmed;
-}
-
-export function synthesizeAntigravityToolDescription(toolCalls: unknown): string {
-  if (!Array.isArray(toolCalls) || toolCalls.length === 0) return '';
-  const labels = toolCalls
-    .filter((t: any) => t && typeof t === 'object' && typeof t.name === 'string' && t.name)
-    .map((t: any) => {
-      const name: string = t.name;
-      const args = (t.args && typeof t.args === 'object' && !Array.isArray(t.args))
-        ? t.args as Record<string, unknown>
-        : {};
-      const rawFilePath = unwrapAntigravityArg(args.file_path ?? args.Path ?? args.path);
-      const filePath = rawFilePath ? stripMemoryTags(rawFilePath) : '';
-      if (filePath) return `${name}(${filePath})`;
-      const rawCommand = unwrapAntigravityArg(args.command ?? args.CommandLine);
-      // Strip private/memory tags before truncating to 60 chars so a closing
-      // `</private>` tag past the cutoff cannot be sliced off and leak private text.
-      const command = rawCommand ? stripMemoryTags(rawCommand) : '';
-      if (command) return `${name}(${command.slice(0, 60)})`;
-      return name;
-    });
-  if (labels.length === 0) return '';
-  return `[Session ended mid-task. Last tools used: ${labels.join(', ')}]`;
-}
-
 /**
  * Last-resort stand-in for a tool-only assistant turn: names the tools it
  * called, so a session that ended mid-tool-call (every assistant turn is
@@ -512,17 +460,14 @@ function synthesizeToolDescription(msgContent: any[]): string {
 /**
  * Extract last message from a JSONL transcript.
  *
- * Supports four field conventions for the per-line role marker:
+ * Supports the per-line role marker conventions:
  * - Claude Code:      `{"type":"assistant","message":{"content":...}}`
- * - Cursor:           `{"role":"assistant","message":{"content":...}}`
- * - Antigravity CLI:  `{"type":"PLANNER_RESPONSE","content":"..."}` (top-level)
  * - Kimi Code:        wire.jsonl `context.append_message` / `context.append_loop_event`
  *
  * The most recent assistant turn is often a pure tool_use block with no text
- * content (especially in Cursor, where the agent's last action before the
- * user replies is a tool call). We therefore keep scanning backwards until
- * we find a turn with non-empty text content, instead of returning early on
- * the first matching role.
+ * content. We therefore keep scanning backwards until we find a turn with
+ * non-empty text content, instead of returning early on the first matching
+ * role.
  */
 export function extractLastMessageFromJsonl(
   content: string,
@@ -574,10 +519,7 @@ function findLastMessageInChunk(
     : parseJsonlLinesBackward(content);
   for (const line of messages) {
     const kimiRole = kimiWireRole(line);
-    const antigravityRole = typeof line.type === 'string'
-      ? ANTIGRAVITY_TYPE_TO_ROLE[line.type]
-      : undefined;
-    const lineRole = kimiRole ?? antigravityRole ?? line.type ?? line.role;
+    const lineRole = kimiRole ?? line.type ?? line.role;
     if (lineRole !== role) continue;
 
     let text: string;
@@ -585,19 +527,9 @@ function findLastMessageInChunk(
     if (kimiRole !== undefined) {
       text = kimiWireText(line, role);
     } else {
-      // Antigravity nodes carry text at the top level; Claude/Cursor nest it under
-      // `message.content`. A tool-only PLANNER_RESPONSE omits `content` and
-      // carries `tool_calls` instead, so synthesize a fallback description when
-      // no text turn exists.
-      msgContent = antigravityRole !== undefined ? line.content : line.message?.content;
+      // Claude nests message text under `message.content`.
+      msgContent = line.message?.content;
       if (msgContent === undefined || msgContent === null) {
-        if (antigravityRole === 'assistant' && lastEmptyText === null && Array.isArray(line.tool_calls)) {
-          const toolSummary = synthesizeAntigravityToolDescription(line.tool_calls);
-          if (toolSummary) {
-            lastEmptyText = toolSummary;
-            lastEmptyKind = 'synthesized';
-          }
-        }
         continue;
       }
 
@@ -645,11 +577,9 @@ function findLastMessageInChunk(
 /**
  * Extract the model id the OBSERVED session is running from its transcript.
  *
- * Every assistant entry in a Claude Code / Cursor transcript carries
- * `message.model` (e.g. `"claude-fable-5-1"`), and Antigravity CLI stamps
- * top-level `model` on `PLANNER_RESPONSE` entries. We scan backwards so the
- * value reflects the most recent turn — this covers mid-session `/model`
- * switches.
+ * Every assistant entry in a Claude Code transcript carries
+ * `message.model` (e.g. `"claude-fable-5-1"`). We scan backwards so the value
+ * reflects the most recent turn — this covers mid-session `/model` switches.
  *
  * This is the observed-session model (what the user's IDE is running), NOT the
  * observer model claude-mem uses to write observations.
@@ -670,13 +600,6 @@ export function extractLastAssistantModel(
 
 export function extractLastAssistantModelFromJsonl(content: string): string | undefined {
   for (const line of parseJsonlLinesBackward(content)) {
-    const antigravityRole = typeof line.type === 'string'
-      ? ANTIGRAVITY_TYPE_TO_ROLE[line.type]
-      : undefined;
-    if (antigravityRole === 'assistant') {
-      if (typeof line.model === 'string' && line.model) return line.model;
-      continue;
-    }
     if ((line.type ?? line.role) !== 'assistant') continue;
     const model = line.message?.model;
     if (typeof model === 'string' && model) return model;

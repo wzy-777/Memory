@@ -6,7 +6,6 @@ import {
 import { hasEveryWord } from '../../src/ui/viewer/utils/search';
 import { formatShortTime } from '../../src/ui/viewer/utils/formatters';
 import { describeRefusedResponse } from '../../src/ui/viewer/utils/save-error';
-import { isAllowed, json as gateJson } from '../../services/viewer-host/src/gate';
 
 const record = (time: string, level: string, component: string, message: string) => `[2026-11-16 ${time}] [${level.padEnd(5)}] [${component.padEnd(6)}] ${message}`;
 
@@ -104,10 +103,8 @@ describe('logs page: filters and search', () => {
 });
 
 describe('logs page: a refused read says why', () => {
-  it('says the Fly host gate\'s own reason from its body, and the status when a refusal has no words (HTTP/2 has no status text)', async () => {
-    // The gate's own refusal of GET /api/logs: 403, a JSON { error } body, no status text.
-    expect(isAllowed('GET', '/api/logs')).toBe(false);
-    const refusal = gateJson(403, { error: 'This works only on your own computer.' });
+  it('says a refusal\'s own reason from its body, and the status when a refusal has no words', async () => {
+    const refusal = Response.json({ error: 'This works only on your own computer.' }, { status: 403 });
     expect(refusal.statusText).toBe('');
     expect(await describeRefusedResponse(refusal)).toBe('This works only on your own computer.');
     expect(await describeRefusedResponse(new Response('', { status: 403 }))).toBe('HTTP 403');

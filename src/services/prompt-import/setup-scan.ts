@@ -50,18 +50,9 @@ export interface SetupScanAgent {
   canRunSetup: boolean | null;
   /** Why it cannot, in the detection's words (e.g. "Gemini is installed, but this Google account can't use it: ..."). */
   cannotRunReason: string | null;
-  /**
-   * The JSON bytes this tool's prompts add to the hosted upload. The sum over the selected tools is never more than
-   * the upload's size, so a sum over INTENT_MAX_UPLOAD_BYTES means the upload cannot fit.
-   */
-  uploadBytes: number;
 }
 
 export interface SetupScanState {
-  /** Optional improvement use only; false still runs the complete hosted extraction. */
-  improveProduct: boolean;
-  /** Which tools' prompts this scan sent to cmem.ai: null before the person answers, [] when nothing left this machine. */
-  uploadedAgents: PromptAgentId[] | null;
   agents: SetupScanAgent[];
   percent: number;
   phase: SetupScanPhase;
@@ -78,8 +69,6 @@ export interface SetupScanState {
   usage: SetupTokenUsage | null;
   /** Why the token totals could not be read; the prompt scan itself still finished. */
   usageError: string | null;
-  /** Set when hosted extraction did not run (budget/rate limit, or the history exceeds the hosted upload cap) and setup finished locally without it. */
-  hostedNotice: string | null;
   /** The owner's newest typed prompts, newest first, quoted as typed (the Reveal shows them while no agent can extract). */
   recentPrompts: SetupRecentPrompt[];
 }
@@ -123,7 +112,7 @@ export interface SetupScanOptions {
 const RUNNER_AGENT_IDS: Record<UsableAgentId, PromptAgentId> = { 'claude-code': 'claude-code', codex: 'codex', gemini: 'gemini-cli', opencode: 'opencode' };
 
 const AGENT_LABELS: Array<[PromptAgentId, string]> = [
-  ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['gemini-cli', 'Gemini CLI'], ['antigravity-cli', 'Antigravity CLI'], ['opencode', 'OpenCode'],
+  ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['gemini-cli', 'Gemini CLI'], ['opencode', 'OpenCode'],
 ];
 
 /** Absence is evidence only when every known source for this session was read. */
@@ -133,12 +122,9 @@ function completeTranscript(summary: AgentScanSummary | undefined, sessionId: st
 
 function idleState(): SetupScanState {
   return {
-    // This preference does not start an upload; discovery still requires the person's confirmation.
-    improveProduct: true,
-    uploadedAgents: null,
-    agents: AGENT_LABELS.map(([id, label]) => ({ id, label, detected: false, prompts: 0, fromMemory: 0, fromTranscripts: 0, canRunSetup: null, cannotRunReason: null, uploadBytes: 0 })),
+    agents: AGENT_LABELS.map(([id, label]) => ({ id, label, detected: false, prompts: 0, fromMemory: 0, fromTranscripts: 0, canRunSetup: null, cannotRunReason: null })),
     percent: 0, phase: 'idle', done: false, windowStart: null, startedAt: null, finishedAt: null, durationMs: null,
-    added: 0, skippedSources: 0, error: null, usage: null, usageError: null, hostedNotice: null, recentPrompts: [],
+    added: 0, skippedSources: 0, error: null, usage: null, usageError: null, recentPrompts: [],
   };
 }
 
@@ -150,11 +136,9 @@ export class SetupScan {
   private organizing: Promise<boolean> | null = null;
   /** Ends a running wait for the owner's own AI: the page's Continue at 98%, or undefined outside a wait. */
   private continueWait: (() => void) | undefined;
-  private pendingUpload: { ownerPrompts: OwnerPrompt[]; summary: Partial<SetupScanState>; startedAt: number } | null = null;
   private listeners = new Set<(state: SetupScanState) => void>();
   private lastNotified = 0;
   private now: () => number;
-  private extract: ((prompts: OwnerPrompt[], improveProduct: boolean) => Promise<void>) | null = null;
 
   constructor(private options: SetupScanOptions) {
     this.now = options.now ?? Date.now;
@@ -222,25 +206,9 @@ export class SetupScan {
     return this.state();
   }
 
-  /** Hosted setup runs for the prompts the owner explicitly selects. */
-  setExtractor(extract: (prompts: OwnerPrompt[], improveProduct: boolean) => Promise<void>): void {
-    this.extract = extract;
-  }
-
-  setImproveProduct(improveProduct: boolean): SetupScanState {
-    if (this.current.phase === 'uploading') throw new Error('The setup upload has already started.');
-    this.update({ improveProduct }, true);
-    return this.state();
-  }
-
   /** Starts a scan unless one is running. Resolves with the state at start. */
-  start(improveProduct?: boolean): SetupScanState {
-    // Waiting for the upload choice, or uploading: joining that state keeps a second scan from paying for a second upload.
-    const held = this.current.phase === 'awaiting-consent' || this.current.phase === 'uploading';
-    if (held) {
-      if (improveProduct !== undefined && this.current.phase === 'awaiting-consent') this.setImproveProduct(improveProduct);
-    } else if (!this.running) {
-      if (improveProduct !== undefined) this.setImproveProduct(improveProduct);
+  start(): SetupScanState {
+    if (!this.running && this.current.phase !== 'reading' && this.current.phase !== 'checking' && this.current.phase !== 'saving' && this.current.phase !== 'organizing') {
       this.running = this.run().finally(() => { this.running = null; });
     }
     return this.state();
@@ -296,62 +264,10 @@ export class SetupScan {
     logger.info('IMPORT', 'Setup prompt scan finished', { durationMs: finishedAt - startedAt });
   }
 
-  /** The person's answer to "upload your last 30 days of prompts to cmem.ai?". Declining keeps everything local. */
-  async confirmUpload(allow: boolean, agents?: PromptAgentId[], improveProduct?: boolean): Promise<SetupScanState> {
-    const pending = this.pendingUpload;
-    if (this.current.phase !== 'awaiting-consent' || !pending) throw new Error('The setup scan is not waiting for an upload choice.');
-    this.pendingUpload = null;
-    // The sharing choice travels with the consent, so a delayed preference request can never leave a stale value.
-    if (improveProduct !== undefined) this.current = { ...this.current, improveProduct };
-    // Only the tools the person left ticked are uploaded; the rest never leave this machine.
-    const selected = agents ? pending.ownerPrompts.filter(prompt => agents.includes(prompt.agent)) : pending.ownerPrompts;
-    if (!allow || !selected.length) {
-      logger.info('IMPORT', 'Setup prompt upload declined; prompts stay on this machine');
-      this.current = { ...this.current, uploadedAgents: [] };
-      try {
-        // An empty hand-off records a finished, local-only extraction without contacting Cloud, so the reveal screen stops waiting.
-        await this.extract!([], this.current.improveProduct);
-        this.finish(pending.summary, pending.startedAt);
-      } catch (error) {
-        const finishedAt = this.now();
-        this.update({ phase: 'failed', done: true, error: error instanceof Error ? error.message : String(error), finishedAt: new Date(finishedAt).toISOString(), durationMs: finishedAt - pending.startedAt }, true);
-      }
-      return this.state();
-    }
-    try {
-      this.update({ phase: 'uploading', percent: 99, uploadedAgents: [...new Set(selected.map(prompt => prompt.agent))] }, true);
-      await this.extract!(selected, this.current.improveProduct);
-      this.finish(pending.summary, pending.startedAt);
-    } catch (error) {
-      const code = (error as { code?: string } | null)?.code;
-      if (code === 'hosted-unavailable' || code === 'hosted-too-large') {
-        // Preserve setup progress if automatic organization cannot run right now, or can never take a
-        // history over the upload cap: retrying that scan would fail the same way, so finish locally.
-        logger.warn('IMPORT', 'Hosted setup unavailable; continuing locally', { reason: (error as Error).message });
-        try {
-          await this.extract!([], this.current.improveProduct);
-          // A refusal of the upload itself arrives after the request was sent; a preflight or cooldown refusal sent nothing.
-          const sent = (error as { sent?: boolean }).sent !== false;
-          if (!sent) this.current = { ...this.current, uploadedAgents: [] };
-          const hostedNotice = code === 'hosted-too-large'
-            ? 'Your recent work is larger than the hosted setup limit, so automatic organization did not run. You can continue setting up Claude-Mem.'
-            : 'Automatic organization is temporarily unavailable. You can continue setting up Claude-Mem.';
-          this.finish({ ...pending.summary, hostedNotice }, pending.startedAt);
-          return this.state();
-        } catch { /* fall through to the failure below */ }
-      }
-      const finishedAt = this.now();
-      logger.error('IMPORT', 'Setup prompt upload failed', {}, error as Error);
-      const nothingSent = (error as { sent?: boolean } | null)?.sent === false;
-      this.update({ phase: 'failed', done: true, error: error instanceof Error ? error.message : String(error), finishedAt: new Date(finishedAt).toISOString(), durationMs: finishedAt - pending.startedAt, ...(nothingSent ? { uploadedAgents: [] } : {}) }, true);
-    }
-    return this.state();
-  }
-
   private async run(): Promise<void> {
     const startedAt = this.now();
     const windowStart = scanWindowStart(startedAt);
-    this.current = { ...idleState(), improveProduct: this.current.improveProduct, phase: 'reading', windowStart: new Date(windowStart).toISOString(), startedAt: new Date(startedAt).toISOString() };
+    this.current = { ...idleState(), phase: 'reading', windowStart: new Date(windowStart).toISOString(), startedAt: new Date(startedAt).toISOString() };
     this.update({}, true);
     try {
       const runnerCheck = this.checkRunners();
@@ -429,33 +345,16 @@ export class SetupScan {
           at: prompt.createdAtEpoch, cwd: prompt.cwd ?? null, text, project: prompt.project ?? '' }];
       });
       const ownerPrompts = [...result.ownerPrompts.filter(prompt => !deletedPrompts.has(prompt)), ...memoryOnly];
-      const uploadBytes = new Map<PromptAgentId, number>();
-      // One byte more per prompt for the comma that joins it to the next one in the upload's array.
-      for (const prompt of ownerPrompts) uploadBytes.set(prompt.agent, (uploadBytes.get(prompt.agent) ?? 0) + Buffer.byteLength(JSON.stringify(prompt)) + 1);
       const notTyped = memoryPrompts.filter(prompt => !result.ownerMemoryPromptIds.has(prompt.id)
         || (!claimedHookRowIds.has(prompt.id) && completeTranscript(sessionsByPlatform.get(prompt.platformSource), prompt.contentSessionId)));
       this.options.saveAgentWrittenPromptIds?.(notTyped.map(prompt => prompt.id));
       const { usage, usageError } = await this.tokenSavings(store, tokenUsage);
       const recentPrompts = [...ownerPrompts].sort((left, right) => right.at - left.at).slice(0, RECENT_PROMPTS)
         .map(prompt => ({ agent: prompt.agent, at: new Date(prompt.at).toISOString(), text: prompt.text.trim().slice(0, RECENT_PROMPT_CHARACTERS) }));
-      const summary = { agents: agents.map(agent => ({ ...agent, uploadBytes: uploadBytes.get(agent.id) ?? 0 })), added, skippedSources: result.skippedSources.length, usage, usageError, recentPrompts };
+      const summary = { agents, added, skippedSources: result.skippedSources.length, usage, usageError, recentPrompts };
       if (ownerPrompts.length && this.localExtraction) {
         this.update({ phase: 'organizing', percent: 98, ...summary }, true);
-        const organized = await this.organize();
-        if (organized !== 'unavailable') {
-          this.finish(summary, startedAt);
-          return;
-        }
-      }
-      if (this.extract && !ownerPrompts.length) {
-        // Nothing to upload, so there is nothing to ask about; the extractor records an empty result without contacting Cloud.
-        this.update({ phase: 'uploading', percent: 99, ...summary }, true);
-        await this.extract(ownerPrompts, this.current.improveProduct);
-      } else if (this.extract) {
-        // Prompts leave this machine only after an explicit choice. Hold them in memory and wait for confirmUpload().
-        this.pendingUpload = { ownerPrompts, summary, startedAt };
-        this.update({ phase: 'awaiting-consent', percent: 98, ...summary }, true);
-        return;
+        await this.organize();
       }
       this.finish(summary, startedAt);
     } catch (error) {

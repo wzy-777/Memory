@@ -25,7 +25,6 @@ describe('settings secret masking derivation', () => {
     for (const key of [
       'CLAUDE_MEM_WORKER_INGEST_TOKEN',
       'CLAUDE_MEM_LOCAL_API_TOKEN',
-      'CLAUDE_MEM_CLOUD_SYNC_TOKEN',
       'CLAUDE_MEM_GEMINI_API_KEYS',
       'CLAUDE_MEM_OPENAI_COMPAT_PROFILES',
     ]) {

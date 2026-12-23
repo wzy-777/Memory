@@ -139,15 +139,14 @@ The owner's PRs go through the same triage and landing as everyone's.
 
 ### The hosted-service boundary (verdict `BOUNDARY`)
 
-claude-mem is open source. cmem.ai is the hosted service: cloud sync, plus the inference gateway with its sign-in and trial. A PR must not do any of the following as written. Trim or rework that part out and land the rest, or decline it:
+claude-mem is open source. cmem.ai is the hosted inference gateway with its sign-in and trial. A PR must not do any of the following as written. Trim or rework that part out and land the rest, or decline it:
 
 1. Changes the installer's provider screen or defaults, exempts a provider from sign-in, or changes the cmem.ai sign-in, trial or activation steps (`src/npx-cli/commands/install.ts`, `src/npx-cli/cmem-memory-credentials.ts`, `src/npx-cli/cmem-pro-costs.ts`).
 2. Lets the cmem.ai memory key reach any host but the gateway, or loosens gateway detection (`src/shared/cmem-gateway.ts`, the `keysForEndpoint` lock).
 3. Routes gateway quota or key failures to another provider before the gateway's own trial-expiry fallback runs (`src/services/worker/provider-dispatch.ts`).
 4. Removes, hides or defaults off a cmem.ai notice or link: installer next steps, the session-start line, the context banner, the viewer header, or renewal notices. Their copy lives across `src/shared/pro-promo.ts`, `src/ui/viewer/constants/promo.ts`, `src/shared/sync-health.ts`, `src/shared/cmem-gateway.ts`, and `src/npx-cli/commands/install.ts`.
 5. Adds another sync, backup or remote-memory destination, or a turnkey hosted port of the server runtime.
-6. Changes cloud-sync semantics: data loss, a weaker ack contract, or sync without entitlement (`src/services/sync/`, `services/sync-api/`).
-7. Adds a new default-on path that spends model tokens, such as extra observer calls, backfills or new ingestion. The same feature as an opt-in that defaults off is fine.
+6. Adds a new default-on path that spends model tokens, such as extra observer calls, backfills or new ingestion. The same feature as an opt-in that defaults off is fine.
 
 These are not conflicts, so judge them on merit: opt-in bring-your-own providers, hosts and knobs that leave the gateway path first; token-spend optimizations; correct fixes to our own sync client; IDE and host integrations; and fixes to the self-hosted server runtime. Supporting a new IDE or host is never a product call: the goal is to support every IDE, so a new adapter or `install --ide <host>` gets judged on merit, and an issue asking for one gets a go-ahead. A new provider preset never goes above cmem.ai and never edits the installer, sign-in or cost files. A fix that makes a broken boundary path work again (sign-in that 500s, sync that stalls, a gateway call that crashes) is not a boundary change: it is a critical fix (philosophy 7), so land it, unless it touches an onboarding path (the silo, below). If the fix also changes what the path does (different steps, defaults, notices or entitlement), land the fix and trim that change. If you're unsure, take the reading that leaves cmem.ai's path unchanged, land it, and say in the report what you decided.
 
@@ -200,12 +199,11 @@ If the PR changed any of them, restore them with `git checkout origin/main -- <p
 
 **Verify on the exact head you will merge:**
 1. Run `npm run typecheck`.
-2. Commit everything first. Then run `npm run build` (the bundle-size guardrail) and leave its output in place for steps 3–5, so tests that load built bundles run the PR's code, not main's.
+2. Commit everything first. Then run `npm run build` (the bundle-size guardrail) and leave its output in place for steps 3–4, so tests that load built bundles run the PR's code, not main's.
 3. Run the PR's targeted tests.
 4. For any non-trivial change, run `env -u CLAUDE_MEM_LLM_TIMEOUT_MS bun scripts/test-lanes.ts fast` and compare it with `$RUN/baseline-failures.txt`. For a failure that isn't in the baseline, re-run that file alone first. If it passes alone and in CI, it was load from parallel suites. If it still fails, it's the PR's to fix.
-5. If `openclaw/` is touched, run `bun test openclaw`.
-6. Then run `git checkout -- plugin/` and `git clean -fd -- plugin/`, so build output is never committed. Do this before any further commit too. The checkout alone leaves untracked output behind, such as `plugin/scripts/work-view-read-worker.cjs` and `plugin/ui/work-view/assets/*`. Stage files by name, not with `git add -A`.
-7. A PR that adds a SessionStore migration takes the next free schema version on main at merge time. Two PRs raced for one version during the sweep.
+5. Then run `git checkout -- plugin/` and `git clean -fd -- plugin/`, so build output is never committed. Do this before any further commit too. The checkout alone leaves untracked output behind, such as `plugin/scripts/work-view-read-worker.cjs` and `plugin/ui/work-view/assets/*`. Stage files by name, not with `git add -A`.
+6. A PR that adds a SessionStore migration takes the next free schema version on main at merge time. Two PRs raced for one version during the sweep.
 
 **Push to their branch**, which is needed only if you merged main with conflicts or added commits. Never force-push.
 
@@ -218,7 +216,6 @@ git push "$remote" "HEAD:$head"    # a bare `git push` is refused: the local nam
 If the push is rejected as non-fast-forward, they pushed meanwhile. Run `git pull --no-rebase "$remote" "$head"`, re-verify and push again. If their new head already does what you did, drop yours.
 
 **CI.**
-- First-time contributors' runs sit in `action_required`. Read the whole diff for anything that executes in CI (workflows, package scripts, postinstall, tests that shell out). Then approve every waiting run for the PR head except `Claude Code`. Only `CI` runs on every PR. `Windows`, `Media native runtime`, `Native ODS integration`, `iMessage Mac app`, `Codex experience smoke`, `OpenCode live harness smoke` and `Worker log events` start only when the PR's paths match their `pull_request.paths` in `.github/workflows/`, so the query below, not a fixed list, says which ones are waiting. Look them up by head SHA: `gh run list --branch` misses fork PRs.
 
   ```bash
   sha=$(gh pr view <N> --repo thedotmack/claude-mem --json headRefOid --jq .headRefOid)

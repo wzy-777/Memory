@@ -11,7 +11,7 @@ import { fileURLToPath } from 'url';
 import { allowScriptsMap } from './postinstall-allowlist.js';
 import { refusedEventsHooked } from './code-mode-refused-events.js';
 import { OPENCODE_PLUGIN_BUILD_OPTIONS } from './opencode-plugin-build-options.js';
-import { preparePiExtensionBuild, preflightDshAttribution, DSH_PLUGIN_BUILD_OPTIONS } from './harness-plugin-build-options.js';
+import { preflightDshAttribution, DSH_PLUGIN_BUILD_OPTIONS } from './harness-plugin-build-options.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -272,8 +272,8 @@ const SHELL_FORM_HOOK_EVENTS = new Set(['Setup']);
 const FILE_CONTEXT_HOOK_TIMEOUT_SECONDS = 15;
 
 // PreToolUse matcher (#4596, #4549): Read for the File Read Gate / file
-// timeline (read_file is Grok Build's read tool), plus the tools whose calls the memory-search handler inspects.
-const PRE_TOOL_USE_MATCHER = 'Read|^read_file$|^Bash$|^Grep$|^Glob$|^memory_search$|^memory$|^mcp__.+__memory_search$';
+// timeline, plus the tools whose calls the memory-search handler inspects.
+const PRE_TOOL_USE_MATCHER = 'Read|^Bash$|^Grep$|^Glob$|^memory_search$|^memory$|^mcp__.+__memory_search$';
 
 export function shellTemplateManifest(buildShellCommand, buildCodexWindowsCommand, buildExecHook, buildEnsureLauncherExecHook) {
   const ccTrailing = (...tail) => [
@@ -583,7 +583,6 @@ async function buildHooks() {
   console.log('🔨 Building claude-mem hooks and worker service...\n');
 
   try {
-    const piBuild = preparePiExtensionBuild();
     preflightDshAttribution();
     const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
     const version = packageJson.version;
@@ -1364,31 +1363,6 @@ async function buildHooks() {
     const bugReportStats = fs.statSync(`${bugReportOutDir}/index.js`);
     console.log(`✓ bug-report built (${(bugReportStats.size / 1024).toFixed(2)} KB)`);
 
-    if (fs.existsSync('openclaw/src/index.ts')) {
-      console.log(`\n🔧 Building OpenClaw plugin...`);
-      const openclawOutDir = 'openclaw/dist';
-      if (!fs.existsSync(openclawOutDir)) {
-        fs.mkdirSync(openclawOutDir, { recursive: true });
-      }
-      await build({
-        entryPoints: ['openclaw/src/index.ts'],
-        bundle: true,
-        platform: 'node',
-        target: 'node18',
-        format: 'esm',
-        outfile: `${openclawOutDir}/index.js`,
-        minify: true,
-        logLevel: 'error',
-        external: [
-          'fs', 'fs/promises', 'path', 'os', 'child_process', 'url',
-          'crypto', 'http', 'https', 'net', 'stream', 'util', 'events',
-        ],
-      });
-
-      const openclawStats = fs.statSync(`${openclawOutDir}/index.js`);
-      console.log(`✓ openclaw plugin built (${(openclawStats.size / 1024).toFixed(2)} KB)`);
-    }
-
     // claude-mem/eve: memory provider for eve agents. eve and zod come from the
     // consuming agent (optional peer dependencies), so they stay external.
     console.log(`\n🔧 Building eve memory provider...`);
@@ -1422,10 +1396,6 @@ async function buildHooks() {
       console.log(`✓ opencode plugin built (${(opencodeStats.size / 1024).toFixed(2)} KB)`);
     }
 
-    fs.mkdirSync('dist/pi-extension', { recursive: true });
-    await build({ ...piBuild.options, outfile: 'dist/pi-extension/index.js' });
-    for (const file of piBuild.attributionFiles) fs.writeFileSync(path.join('dist/pi-extension', file.name), file.contents);
-    console.log('✓ Pi memory extension built');
     fs.mkdirSync('dsh/lib', { recursive: true });
     const dshManifest = JSON.parse(fs.readFileSync('dsh/package.json', 'utf8'));
     dshManifest.version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
@@ -1544,10 +1514,6 @@ async function buildHooks() {
     console.log(`   - Transcript Watcher: transcript-watcher.cjs`);
     console.log(`   Output: ${npxCliOutDir}/`);
     console.log(`   - NPX CLI: index.js`);
-    if (fs.existsSync('openclaw/dist/index.js')) {
-      console.log(`   Output: openclaw/dist/`);
-      console.log(`   - OpenClaw Plugin: index.js`);
-    }
     if (fs.existsSync('dist/opencode-plugin/index.js')) {
       console.log(`   Output: dist/opencode-plugin/`);
       console.log(`   - OpenCode Plugin: index.js`);

@@ -1,4 +1,4 @@
-import { CONTENT_BODY_MAX_BYTES } from './cloud-sync-limits.ts';
+import { CONTENT_BODY_MAX_BYTES } from './canonical-limits.ts';
 
 // indexRows in the portable progressive-search contract drops longer project identities.
 export const PROJECT_MAX_UTF8_BYTES = 256;
@@ -19,7 +19,7 @@ export const jsonTextBytes = (text: string) => UTF8.encode(JSON.stringify(text))
 
 /**
  * The most text a kept note can hold, in jsonTextBytes, so the memory it becomes is still one record cloud sync accepts.
- * The sync refuses a record whose canonical body passes CONTENT_BODY_MAX_BYTES (src/shared/cloud-sync-limits.ts) and
+ * The sync refuses a record whose canonical body passes CONTENT_BODY_MAX_BYTES (src/shared/canonical-content.ts) and
  * keeps it on this computer for good. What the text leaves room for: the rest of the record (KEPT_NOTE_RECORD_REST_BYTES),
  * this note's title, and its project, which the record holds twice (as the project and in the manual session's id).
  */

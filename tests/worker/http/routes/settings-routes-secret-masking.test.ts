@@ -10,7 +10,6 @@ import { paths } from '../../../../src/shared/paths.js';
 
 // The GET mask allowlist at b27640dc2, before it was partly derived from the schema.
 const LEGACY_MASKED_KEYS = [
-  'CLAUDE_MEM_CLOUD_SYNC_TOKEN',
   'CLAUDE_MEM_DREX_API_KEY',
   'CLAUDE_MEM_GEMINI_API_KEY',
   'CLAUDE_MEM_GEMINI_API_KEYS',

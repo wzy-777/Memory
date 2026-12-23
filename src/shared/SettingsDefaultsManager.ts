@@ -1,7 +1,7 @@
 
 import { readFileSync, existsSync, writeFileSync } from 'fs';
 import { basename, dirname, join } from 'path';
-import { homedir, hostname } from 'os';
+import { homedir } from 'os';
 import { HOOK_TIMEOUTS, defaultSessionInitRequestTimeoutMs, getTimeout } from './hook-constants.js';
 import { parseEnv } from 'util';
 import { DEFAULT_API_AGENT_LIMITS } from './api-agent-limits.js';
@@ -24,17 +24,6 @@ import { getDefaultServerPort, getDefaultWorkerPort, parseWorkerPortValue } from
 // the trade: it is opt-out via this same key, whereas the alternative leaves
 // the feature dead on arrival for every pre-existing install.
 const LEGACY_TELEGRAM_TRIGGER_TYPES = 'security_alert';
-
-/** Pinned workers.dev hub from the Cloudflare SyncHub era. */
-const LEGACY_CLOUD_SYNC_HUB_HOST = 'sync-hub.black-pond-afbb.workers.dev';
-/**
- * Production cmem-sync Supabase function, which Connect handed out for a few
- * hours after the Supabase cutover. Supabase's Cloudflare WAF blocks plain
- * memory pushes there; the sync.cmem.ai proxy gzips them through.
- */
-const DIRECT_SUPABASE_CLOUD_SYNC_HUB_HOST = 'ziczmqtpmaxbornfghye.supabase.co';
-/** Canonical Pro hub after the Fly cutover. */
-export const CANONICAL_CLOUD_SYNC_HUB_URL = 'https://sync.cmem.ai';
 
 // OpenRouter retires `:free` model ids on its own schedule, and the same seeding
 // (every default written on first load, persisted values winning over
@@ -256,21 +245,6 @@ function warnRemoteChromaUnsupportedOnce(
   );
 }
 
-function migratedCloudSyncHubUrl(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) return null;
-  try {
-    const hostname = new URL(trimmed).hostname;
-    if (hostname === LEGACY_CLOUD_SYNC_HUB_HOST || hostname === DIRECT_SUPABASE_CLOUD_SYNC_HUB_HOST) {
-      return CANONICAL_CLOUD_SYNC_HUB_URL;
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 export interface SettingsDefaults {
   CLAUDE_MEM_SKILLS_DISABLED: string;
   CLAUDE_MEM_HOOKS_MODULE_DISABLED: string;
@@ -398,7 +372,6 @@ export interface SettingsDefaults {
   CLAUDE_MEM_AUTO_CLEAR_PERCENT: string;
   CLAUDE_MEM_FILE_READ_GATE_ENABLED: string;
   CLAUDE_MEM_LINE_ANCHORS_ENABLED: string;
-  CLAUDE_MEM_PI_TOOL_HINT_ENABLED: string;
   CLAUDE_MEM_FOLDER_CLAUDEMD_ENABLED: string;
   CLAUDE_MEM_FOLDER_USE_LOCAL_MD: string;  
   CLAUDE_MEM_TRANSCRIPTS_ENABLED: string;  
@@ -445,26 +418,6 @@ export interface SettingsDefaults {
   CLAUDE_MEM_SEARCH_MAX_DISTANCE: string;
   CLAUDE_MEM_SEARCH_BY_MEANING: string;
   CLAUDE_MEM_SEARCH_HYBRID_FUSION: string;   // false = relevance order ranks by meaning alone, no keyword vote (#7538)
-  // Worker-native cloud sync. Active ⇔ TOKEN, USER_ID, and HUB_URL are all
-  // non-empty — there is no separate enabled flag. HUB_URL points at the
-  // two-lane sync hub (services/sync-hub); while it is empty, sync is OFF
-  // entirely (the old per-kind cmem.ai lane was deleted in the hub cutover).
-  CLAUDE_MEM_CLOUD_SYNC_TOKEN: string;
-  CLAUDE_MEM_CLOUD_SYNC_USER_ID: string;
-  CLAUDE_MEM_CLOUD_SYNC_HUB_URL: string;
-  CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: string;
-  CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME: string;
-  CLAUDE_MEM_CLOUD_SYNC_WS: string;    // live updates via Supabase Realtime — 'false' disables live updates (HTTP polling only)
-  CLAUDE_MEM_CLOUD_SYNC_KEEP_PULLING: string;    // 'true' keeps pulling with no local session (cloud viewer replica)
-  // Content flush knobs. 200-op pages + 30s timeout hit hub projection_busy
-  // (#3618). Defaults: 40 ops / 90s (hub projection lease).
-  CLAUDE_MEM_CLOUD_SYNC_CONTENT_BATCH_SIZE: string;
-  CLAUDE_MEM_CLOUD_SYNC_REQUEST_TIMEOUT_MS: string;
-  // TeamBrain, written by `npx claude-mem teambrain join`. TeamBrain is ON ⇔
-  // TEAMBRAIN_URL is non-empty; its calls authenticate with the cloud sync
-  // token and user id above, so it needs no credential of its own.
-  CLAUDE_MEM_TEAMBRAIN_URL: string;
-  CLAUDE_MEM_TEAMBRAIN_TEAM_ID: string;
   CLAUDE_MEM_LLM_TIMEOUT_MS: string;
   CLAUDE_MEM_FIELD_OPTIMIZE_TIMEOUT_MS: string;
   CLAUDE_MEM_FIELD_CONDENSE_ENABLED: string;
@@ -520,7 +473,6 @@ export interface SettingsDefaults {
   CLAUDE_MEM_PRO_MEMORY_MODEL: string;
   CLAUDE_MEM_WORK_VIEW_AUTO_REFRESH: string;
   CLAUDE_MEM_WORK_VIEW_REFRESH_INTERVAL_MIN: string;
-  CLAUDE_MEM_WORK_VIEW_SHARED_STATE: string;
   CLAUDE_MEM_WORK_VIEW_COPY_PROVIDER: string;
   CLAUDE_MEM_WORK_VIEW_COPY_MODEL: string;
   CLAUDE_MEM_WORK_VIEW_DECISIONS_PROVIDER: string;
@@ -703,11 +655,9 @@ export class SettingsDefaultsManager {
     CLAUDE_MEM_GEMINI_RATE_LIMITING_ENABLED: 'true',  // Rate limiting ON by default for free tier users
     CLAUDE_MEM_OPENROUTER_API_KEY: '',  // Empty by default, can be set via UI or env
     CLAUDE_MEM_OPENROUTER_API_KEYS: '',  // Optional extra keys (newline/comma separated). Rotates on rate_limit/quota_exhausted/auth_invalid — see src/shared/api-key-pool.ts.
-    // Default OpenRouter model (free tier). The same id is hard-coded three
-    // times in openclaw/install.sh (settings defaults, openrouter override,
-    // completion summary); tests/shared/settings-defaults-manager.test.ts keeps
-    // them equal, and the hosted server runtime falls back to it through
-    // OpenRouterObservationProvider when CLAUDE_MEM_SERVER_MODEL is unset.
+    // Default OpenRouter model (free tier). The hosted server runtime falls
+    // back to it through OpenRouterObservationProvider when
+    // CLAUDE_MEM_SERVER_MODEL is unset.
     // Changing it strands installs that were seeded with the old id: add that
     // id to RETIRED_OPENROUTER_DEFAULT_MODELS.
     // Picked 2026-12-18: 0.2% of 71,102 observer turns on it ended in an error
@@ -782,7 +732,6 @@ export class SettingsDefaultsManager {
     CLAUDE_MEM_AUTO_CLEAR_PERCENT: '40',    // Context window use (1-95) that starts the auto-clear. 40: the maintainer's choice (raised from 33 on 2026-11-17); src/mods/auto-clear/settings.ts keeps the same value
     CLAUDE_MEM_FILE_READ_GATE_ENABLED: 'true',  // 'false' = never block a full-file Read; the file's observation timeline is still added as context
     CLAUDE_MEM_LINE_ANCHORS_ENABLED: 'false',  // #4943, opt-in: the worker records line anchors in observation metadata and the file-context timeline shows where that code is now (@L123) or "(code changed since)". Only 'true' turns it on
-    CLAUDE_MEM_PI_TOOL_HINT_ENABLED: 'false',  // opt-in: inject a bounded allowlisted one-shot <claude-mem-tool-hint> block into Pi's next turn after a rejected tool validation error
     CLAUDE_MEM_FOLDER_CLAUDEMD_ENABLED: 'false',
     CLAUDE_MEM_FOLDER_USE_LOCAL_MD: 'false',  // When true, writes to CLAUDE.local.md instead of CLAUDE.md
     CLAUDE_MEM_TRANSCRIPTS_ENABLED: 'true',
@@ -852,18 +801,6 @@ export class SettingsDefaultsManager {
     CLAUDE_MEM_SEARCH_MAX_DISTANCE: '',       // Empty disables the semantic cutoff; keyword matches are unaffected. Restart after changing it.
     CLAUDE_MEM_SEARCH_BY_MEANING: 'true',
     CLAUDE_MEM_SEARCH_HYBRID_FUSION: 'true',   // false = relevance order ignores keyword votes (#7538); keyword-only search and empty-category refill still apply. Restart after changing it.
-    // Worker-native cloud sync: credentials come from cmem.ai → Connect.
-    CLAUDE_MEM_CLOUD_SYNC_TOKEN: '',
-    CLAUDE_MEM_CLOUD_SYNC_USER_ID: '',
-    CLAUDE_MEM_CLOUD_SYNC_HUB_URL: '',  // sync-hub base URL (e.g. https://sync.cmem.ai). Empty = sync OFF
-    CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: '',      // Minted at first CloudSync start, then persisted back here
-    CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME: hostname(),  // Human-readable label for the cmem.ai Devices panel
-    CLAUDE_MEM_CLOUD_SYNC_WS: 'true',  // Live updates (Supabase Realtime `advance` broadcasts). 'false' disables live updates — sync stays fully correct, just poll-latency (prime directive #2)
-    CLAUDE_MEM_CLOUD_SYNC_KEEP_PULLING: 'false',  // 'true' keeps pulling with no sessions running instead of suspending after an hour (the cloud viewer replica, which runs no hooks)
-    CLAUDE_MEM_CLOUD_SYNC_CONTENT_BATCH_SIZE: '40',  // Drain page size; 200-op content pushes timed out under hub projection_busy
-    CLAUDE_MEM_CLOUD_SYNC_REQUEST_TIMEOUT_MS: '90000',  // Content-push AbortSignal; matches hub PROJECTION_LEASE_MS (90s)
-    CLAUDE_MEM_TEAMBRAIN_URL: '',      // TeamBrain base URL (e.g. https://cmem.ai). Empty = TeamBrain OFF
-    CLAUDE_MEM_TEAMBRAIN_TEAM_ID: '',  // The team this install joined (teambrain share/leave default to it)
     CLAUDE_MEM_LLM_TIMEOUT_MS: String(DEFAULT_LLM_TIMEOUT_MS),  // Per-attempt deadline for non-streamed observer requests (retry.ts); streamed OpenRouter/OpenAI-compatible requests use a 90s idle timeout + 300s cap (streamed-chat-completion.ts)
     CLAUDE_MEM_FIELD_OPTIMIZE_TIMEOUT_MS: String(DEFAULT_LLM_TIMEOUT_MS),  // Oversized-field condensation deadline (field-optimizer.ts); a request to the same backend, so the same deadline
     CLAUDE_MEM_FIELD_CONDENSE_ENABLED: 'true',  // 'false' skips the oversized-field condense model call; the field is cut by head/tail elision instead (#6503)
@@ -898,7 +835,6 @@ export class SettingsDefaultsManager {
     CLAUDE_MEM_PRO_MEMORY_MODEL: '',     // Backend-supplied model paired with CLAUDE_MEM_PRO_MEMORY_KEY
     CLAUDE_MEM_WORK_VIEW_AUTO_REFRESH: 'true', // 'false' = My Work never runs owner-goals / request-progress on its own (refresh.json in ~/.claude-mem/work-view)
     CLAUDE_MEM_WORK_VIEW_REFRESH_INTERVAL_MIN: '10', // Minutes between My Work's scheduled checks (each is a read-only database look; an agent runs only when something is due). 1440 = once a day. Read when the worker starts.
-    CLAUDE_MEM_WORK_VIEW_SHARED_STATE: '', // Off until explicitly configured. A pinned 'false' remains an opt-out.
     CLAUDE_MEM_WORK_VIEW_COPY_PROVIDER: '', // '' uses OpenRouter only when it is the primary provider; openrouter/openai-compatible explicitly select that provider; off disables generated My Work copy
     CLAUDE_MEM_WORK_VIEW_COPY_MODEL: '', // Optional model override for generated My Work copy; empty uses the selected provider's configured model
     CLAUDE_MEM_WORK_VIEW_DECISIONS_PROVIDER: '', // My Work's decision model (request and focus judges, work-state labels): '' = Jev on a CMEM Pro or OpenRouter install, as before; 'drex' = Drex with CLAUDE_MEM_DREX_API_KEY
@@ -1244,27 +1180,6 @@ export class SettingsDefaultsManager {
           } catch (error: unknown) {
             warn('[SETTINGS] Failed to migrate the retired OpenRouter model:', settingsPath, error instanceof Error ? error.message : String(error));
             // Continue with the in-memory migration even if the write fails
-          }
-        }
-      }
-
-      const rewrittenHubUrl = migratedCloudSyncHubUrl(flatSettings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL);
-      if (rewrittenHubUrl !== null) {
-        flatSettings = {
-          ...flatSettings,
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: rewrittenHubUrl,
-        };
-
-        if (!options.readOnly) {
-          try {
-            writeJsonFileAtomic(
-              settingsPath,
-              hasPeerRootKeys ? { ...writableRoot, env: flatSettings } : flatSettings,
-              { mode: 0o600 },
-            );
-            warn('[SETTINGS] Migrated cloud sync hub URL to', rewrittenHubUrl, 'from a retired hub host:', settingsPath);
-          } catch (error: unknown) {
-            warn('[SETTINGS] Failed to migrate cloud sync hub URL:', settingsPath, error instanceof Error ? error.message : String(error));
           }
         }
       }

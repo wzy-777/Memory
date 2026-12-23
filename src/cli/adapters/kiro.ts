@@ -21,7 +21,7 @@ const KIRO_TOOL_NAMES: Record<string, string> = {
 };
 
 // Claude Code field names that file paths, edit line anchors and deliverables
-// read, added next to Kiro's own fields (same idea as pi-extension/index.ts).
+// read, added next to Kiro's own fields.
 const KIRO_FILE_FIELDS: Record<string, Array<[kiro: string, claude: string]>> = {
   read_file: [['path', 'file_path']],
   fs_write: [['path', 'file_path'], ['text', 'content']],

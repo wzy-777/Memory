@@ -37,14 +37,8 @@ names what did not answer, and offers **Try again** and **Open Memory**.
   use that the page has already loaded, so typing sends nothing. Results are
   grouped by what they open. The last row, **Search loaded memories**, opens the
   same words in Memory.
-- **…** opens **Workspace**: theme, language and focus area artwork; Machine and
-  sync, the Memory viewer and Memory settings; Team view, help and feedback, and
-  developer options.
-- **Machine and sync** shows this computer's memory source and live feed, cloud
-  sync, the last focus review, the worker version and the last learning run.
-  When the last review failed, a page shows one line under its title, "Review
-  failed at …", and **Review details** opens Machine and sync. No status chip
-  sits in the bar.
+- **…** opens **Workspace**: theme, language and focus area artwork; the Memory
+  viewer and Memory settings; help and feedback, and developer options.
 
 Each page and each tab has its own address, so Back returns to the same tab,
 filter and scroll position.
@@ -128,16 +122,13 @@ own.
 
 A new substantive source update invalidates an older check. If the request is
 still reported complete, it returns to **Done, not checked**. If it has reopened,
-the recorded work status is shown instead. For local-only My Work, Checked
-markers live in the private `work-view-reviews.db` sidecar in the claude-mem
-data directory. With shared Work View enabled, the versioned check can sync
-through your account's work state.
+the recorded work status is shown instead. Checked markers live in the private
+`work-view-reviews.db` sidecar in the claude-mem data directory.
 
 ## Review Stack
 
 Choose **Review Stack** in My Work on your local worker, or **Review** in the
-mobile navigation. Cloud Sync users can open the same view in their signed-in
-account. [Open remote Review Stack](https://cmem.ai/work?view=review-stack).
+mobile navigation.
 
 Use **Browse** to flip through every card. Switch to **Work** to mark a card
 **Seen**, **Save** it, leave a **Follow up**, or skip it for later. Hold **Seen**
@@ -166,11 +157,7 @@ of up to 160 KiB. This example imports one text card.
 ```
 
 Ask your agent to call `get_review_stack` for the link and current card count.
-With a paired Cloud Sync device and shared Work View enabled, cards, Seen
-decisions, bookmarks and follow-ups sync to your account. To keep new local
-decisions on that computer, use local-only setup or set
-`CLAUDE_MEM_WORK_VIEW_SHARED_STATE=false`. Changes you make in the hosted viewer
-save to the account you signed in with. [Cloud Sync settings](/cloud-sync).
+Cards, Seen decisions, bookmarks and follow-ups stay on this computer.
 
 ## Live updates
 
@@ -178,10 +165,9 @@ The panel shows new local data as soon as it arrives. Applied cards preserve
 their existing order. Timestamps refresh without rebuilding the card you are
 reading.
 
-**Live feed** on **Machine and sync** describes the local data connection,
-separately from cloud sync. If the connection or source fails, the panel keeps
-its last received work visible and shows the interruption. It never animates a
-saved work status as proof of agent activity.
+**Live updates** in My Work describe the local data connection. If the connection
+or source fails, the panel keeps its last received work visible and shows the
+interruption. It never animates a saved work status as proof of agent activity.
 
 ## A request's page
 
@@ -207,9 +193,8 @@ A captured conversation normally forms one request; explicit
 `request_id` fields can distinguish independent goals. The panel does not guess
 that two unrelated conversations describe the same request.
 
-Records without a proven human request are counted on **Machine and sync**
-("work records aren't linked to a request yet"). The live view loads a bounded
-recent slice; use **Memory** for the full saved history.
+Records without a proven human request are not shown as requests. The live view
+loads a bounded recent slice; use **Memory** for the full saved history.
 
 For iMessage group conversations, Claude-Mem Messages can save new notes in a
 project for each chat using Messages on your Mac or an authorized Photon line.
@@ -253,28 +238,7 @@ host's scratchpad lives; a path elsewhere, or a symlink that leads elsewhere, is
 left out and logged, because a work-state field can name any path without a
 permission prompt. A turn whose prompt is entirely `<private>` leaves no copy
 and no record, the same rule observations and summaries follow. The bucket is local to this
-computer and is not uploaded by cloud sync; when the worker runs on another
+computer; when the worker runs on another
 machine (`CLAUDE_MEM_WORKER_HOST` is not this computer), nothing is copied,
 because that worker could not open the copy. `CLAUDE_MEM_DELIVERABLES_ENABLED=false`
 turns the copy off; files already in the bucket stay.
-
-## Optional Claude.ai and ChatGPT connections
-
-The **Connect Claude.ai** and **Connect ChatGPT** actions open the existing CMEM
-Cloud setup. Clicking does not connect an account or upload memory. Sign in and
-review the setup and sharing scope before enabling anything.
-
-[Cloud sync](/cloud-sync) can upload saved prompt text and observation narratives.
-Your local viewer continues to work without it.
-
-## Work with your team
-
-Turn on **Team view** in **Workspace** to show **Requests** as a board with one
-column per person who asked, with overlapping work called out. Personal requests
-and local review notes remain in My Work. When you are the only person on the
-board, it says so and offers **Start team plan**, which opens the team setup and
-plan page.
-
-To join with an invitation, run `npx claude-mem teambrain join <invite-link>`,
-approve the device, and choose which projects to share. Turning on Team view
-does not enable sharing. [TeamBrain](/usage/teambrain) covers teams in full.

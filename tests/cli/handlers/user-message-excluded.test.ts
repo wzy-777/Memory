@@ -91,19 +91,14 @@ describe('userMessageHandler excluded-project gate', () => {
     expect(result.systemMessage).toContain('injected context');
   });
 
-  it('keeps the viewer link and offers the trial only to installs with no plan (#5540)', async () => {
+  it('keeps the viewer link and never shows a cloud-banner link', async () => {
     const { userMessageHandler } = await import('../../../src/cli/handlers/user-message.js');
-    for (const plan of ['', 'none', 'trial', 'pro', 'cloud_sync', 'teambrain_seat']) {
-      installProPlan = plan;
-      const result = await userMessageHandler.execute({
-        sessionId: `session-plan-${plan || 'empty'}`,
-        cwd: '/home/user/home-project',
-        platform: 'claude-code',
-      });
-
-      expect(result.systemMessage).toContain('Watch live in browser http://localhost:37777/');
-      expect(result.systemMessage!.includes('cmem.ai/cloud-sync?from=context-banner')).toBe(plan === '' || plan === 'none');
-    }
-    installProPlan = '';
+    const result = await userMessageHandler.execute({
+      sessionId: 'session-plan',
+      cwd: '/home/user/home-project',
+      platform: 'claude-code',
+    });
+    expect(result.systemMessage).toContain('Watch live in browser http://localhost:37777/');
+    expect(result.systemMessage).not.toContain('cmem.ai/cloud-sync');
   });
 });

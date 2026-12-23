@@ -958,12 +958,6 @@ export function uninstallAmpMcpIntegration(configPath: string = getAmpSettingsPa
   return 0;
 }
 
-// NOTE: 'antigravity' is intentionally absent here. It graduated from an
-// MCP-only integration to a full hooks+MCP installer — see
-// AntigravityCliHooksInstaller.ts, which owns Antigravity's install/uninstall
-// end-to-end (reusing writeMcpJsonConfig/buildMcpServerEntry from this file
-// for its MCP half). Leaving an entry here too would create two competing
-// install paths for the same IDE.
 export const MCP_IDE_INSTALLERS: Record<string, () => Promise<number>> = {
   'amp': installAmpMcpIntegration,
   'copilot-cli': installMcpIntegration(COPILOT_CLI_CONFIG),

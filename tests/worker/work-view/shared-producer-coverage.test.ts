@@ -11,7 +11,6 @@ import { registerSharedFileWriter } from '../../../src/services/work-view/shared
 import { AGENT_WRITTEN_PROMPTS_FILE, groupIdFor, readLedger, runCli, writeJsonAtomic } from '../../../src/services/work-view/request-groups.mjs';
 import { decideSuggestion, routeUndecided } from '../../../src/services/work-view/request-judge.mjs';
 import { AutoRefreshWorker } from '../../../src/services/work-view/auto-refresh-worker.mjs';
-import { HostedIntent, type HostedIntentResult } from '../../../src/services/work-view/hosted-intent.js';
 import { readSharedRecords } from '../../../src/services/work-view/shared-record-store.mjs';
 import { sharedRecordKey } from '../../../src/services/work-view/shared-records.mjs';
 import { isSharedProjectionValue } from '../../../src/services/work-view/shared-projection.mjs';
@@ -105,27 +104,3 @@ module.save_rules(sys.argv[2], [module.rule_preference({'then': 'Keep every quot
   expect(f.writes).toEqual(expect.arrayContaining(['request-groups.json', `progress/${groupId}.json`, 'story.json', 'refresh.json', AGENT_WRITTEN_PROMPTS_FILE]));
 });
 
-test('real hosted extraction preserves its grouping product, full ignore reason and story through the registered adapter', async () => {
-  const f = fixture();
-  const quote = { at: '2026-11-01 12:00', quote: 'Build the cards and keep every quote.' };
-  const reason = 'This is a runtime setup instruction. '.repeat(12);
-  const answer: HostedIntentResult = {
-    goals: { map: '# Owner map', goals: { generated_at: new Date(NOW).toISOString(), window_days: 30, source_prompt_count: 3,
-      human_summary: 'Build a consistent card viewer. '.repeat(450), priorities: [{ rank: 1, title: 'Release cards', product: 'org/repo', latest_at: quote.at, times_asked: 2, evidence: [quote, quote] }], open_asks: [] } },
-    rules: [{ preference: 'Keep every quote.', kind: 'directive', supportCount: 2, quotes: [quote] }],
-    groups: { groups: [{ title: 'Release cards', product: 'org/repo', conversations: ['hosted-a', 'hosted-b'], links: [{ kind: 'agent-judgment', conversations: ['hosted-a', 'hosted-b'], evidence: 'Both are card work.' }] }], ignored: [{ conversation: 'hosted-c', reason }] },
-    cost_usd: 0, model: 'fixture', dropped_quotes: 0,
-  };
-  const hosted = new HostedIntent({ ledgerDir: f.directory, localDeviceId: () => 'device-a', homeProject: () => 'org/repo',
-    origin: () => 'https://cloud.example/', credentials: () => ({ token: 'fixture', userId: 'fixture' }),
-    openDatabase: () => new Database(f.path, { readonly: true }), appendWorkStateEntry: entry => { f.store.appendWorkStateEntry(entry); },
-    now: () => NOW, timezoneOffsetMinutes: () => 0, fetch: (async (_url, init) => Response.json(init?.method === 'GET' ? { available: true } : answer)) as typeof fetch });
-  await hosted.run(['hosted-a', 'hosted-b', 'hosted-c'].map(sessionId => ({ agent: 'codex', platformSource: 'codex', sessionId, nativePromptId: `${sessionId}-1`, at: NOW, cwd: '/private/work', project: 'org/repo', text: 'Build the cards and keep every quote.' })), false);
-  expect(hosted.state().state).toBe('ok');
-  expect(f.value('group', groupIdFor(key('hosted-a', 'codex'))).group).toMatchObject({ title: 'Release cards', product: 'org/repo' });
-  expect(f.value('ignored', key('hosted-c', 'codex'))).toBe(reason);
-  expect(f.value('story', 'current')).toMatchObject({ narrative: answer.goals.goals.human_summary, source: 'hosted-intent', preferences: [{ preference: 'Keep every quote.' }] });
-  expect(f.shared().diagnostics.invalid).toBe(0);
-  expect(readLedger(f.directory).story.narrative).toBe(answer.goals.goals.human_summary);
-  expect(JSON.parse(readFileSync(join(f.directory, 'hosted-intent.json'), 'utf8')).model).toBe('fixture');
-});

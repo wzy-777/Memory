@@ -64,14 +64,11 @@ import {
 import { normalizePlatformSource, withDefaultPlatformSource } from '../shared/platform-source.js';
 import {
   getAdvertisedMcpToolsForRuntime,
-  TEAMBRAIN_TOOL_NAMES,
   withoutDisabledWorkStateTools,
-  withoutUnjoinedTeamBrainTools,
   withRuntimeRecallSchemas,
   WORK_STATE_TOOL_NAMES,
 } from './mcp-tool-visibility.js';
 import { loadFromFileOnce, readLocalApiToken } from '../shared/hook-settings.js';
-import { teamBrainConnection } from '../shared/teambrain.js';
 import { isWorkStateBatchEnabled, isWorkStateEnabled } from '../shared/work-state-setting.js';
 import { parseWorkStateWriteArgs } from '../shared/work-state-batch.js';
 import { getProjectContext, type ProjectContext } from '../utils/project-name.js';
@@ -1052,40 +1049,6 @@ Optional Dumb search: \`dumb_search({query, project})\`. Doesn’t reason about 
     }),
   },
   {
-    name: 'team_brief',
-    description: "TeamBrain brief for a project: where teammates' work collides with yours, recent plans and decisions, who is active in it now, and work delegated to you. Params: project (defaults to this checkout).",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        project: { type: 'string', description: 'Project name; defaults to this checkout' },
-      },
-      additionalProperties: false,
-    },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-    handler: async (args: any) => callWorker('/api/teambrain/brief', {
-      query: { project: args?.project || currentCheckout().primary },
-      text: true,
-    }),
-  },
-  {
-    name: 'team_search',
-    description: "Search what your team shared with TeamBrain: teammates' observations, plans and decisions across the projects they share. Params: query (required), limit.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: { type: 'string', description: 'What to look for, up to 500 characters' },
-        limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Max results' },
-      },
-      required: ['query'],
-      additionalProperties: false,
-    },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-    handler: async (args: any) => callWorker('/api/teambrain/search', {
-      body: { query: args?.query, limit: args?.limit },
-      text: true,
-    }),
-  },
-  {
     name: 'session_start_context',
     description: 'Render the exact worker-mode SessionStart context for a project. Calls /api/context/inject and returns the same text hooks inject at startup. Params: project OR projects, platformSource, full, colors.',
     inputSchema: {
@@ -1453,9 +1416,6 @@ function workStateEnabled(): boolean {
   return isWorkStateEnabled(loadFromFileOnce().CLAUDE_MEM_WORK_STATE_ENABLED);
 }
 
-function teamBrainJoined(): boolean {
-  return teamBrainConnection(loadFromFileOnce()) !== null;
-}
 
 /**
  * One MCP Server. Over stdio there is exactly one; over HTTP every session gets its own.
@@ -1499,12 +1459,9 @@ function createMcpServer(getCwd?: CwdResolver): Server {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const runtime = selectRuntime();
-    const advertisedTools = withoutUnjoinedTeamBrainTools(
-      withoutDisabledWorkStateTools(
-        withRuntimeRecallSchemas(getAdvertisedMcpToolsForRuntime(tools, runtime), runtime),
-        workStateEnabled(),
-      ),
-      teamBrainJoined(),
+    const advertisedTools = withoutDisabledWorkStateTools(
+      withRuntimeRecallSchemas(getAdvertisedMcpToolsForRuntime(tools, runtime), runtime),
+      workStateEnabled(),
     );
     return {
       tools: advertisedTools.map(advertised => {
@@ -1548,16 +1505,6 @@ function createMcpServer(getCwd?: CwdResolver): Server {
       return result;
     }
 
-    if ((TEAMBRAIN_TOOL_NAMES as readonly string[]).includes(tool.name) && !teamBrainJoined()) {
-      recordTool('error');
-      return {
-        content: [{
-          type: 'text' as const,
-          text: 'TeamBrain is not set up on this install. Join a team with `npx claude-mem teambrain join <invite-link>`, or start one with `npx claude-mem teambrain start`.',
-        }],
-        isError: true
-      };
-    }
 
     try {
       const args = request.params.arguments || {};

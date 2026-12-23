@@ -1,7 +1,5 @@
 import { expect, it } from 'bun:test';
-import { composeViewerSyncStatus, type ViewerSyncStatus } from '../../../src/shared/viewer-sync-status';
 import { FIND_WORK_PLACE, MEMORY_PLACE, MY_WORK_PLACES } from '../../../src/ui/app-places';
-import { PRO_TRIAL_SHORT } from '../../../src/ui/viewer/constants/promo';
 import { THEME_LABELS } from '../../../src/ui/viewer/components/ThemeToggle';
 import { THEME_PREFERENCES, type ThemePreference } from '../../../src/ui/viewer/hooks/useTheme';
 import {
@@ -30,7 +28,7 @@ const bundle = () => compileBrowserFixture(`
   fetch('/ready');
 `);
 
-function serve(script: string, sync?: ViewerSyncStatus) {
+function serve(script: string) {
   let markReady!: () => void;
   const ready = new Promise<void>(resolve => { markReady = resolve; });
   const base = Date.UTC(2026, 10, 15, 20, 0, 0);
@@ -41,7 +39,7 @@ function serve(script: string, sync?: ViewerSyncStatus) {
     if (url.pathname === '/viewer-bundle.js') return scriptResponse(script);
     if (url.pathname === '/ready') { markReady(); return new Response('ready'); }
     if (url.pathname === '/stream') return new Response(new ReadableStream({ start(controller) {
-      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'initial_load', projects: ['project-001'], sync })}\n\n`));
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'initial_load', projects: ['project-001'] })}\n\n`));
     } }), { headers: { 'Content-Type': 'text/event-stream' } });
     if (url.pathname === '/api/settings') return Response.json({ CLAUDE_MEM_PRO_PLAN: 'none' });
     const common = (id: number) => ({ id, project: 'project-001', platform_source: 'claude', content_session_id: 'session', memory_session_id: 'memory',
@@ -55,8 +53,8 @@ function serve(script: string, sync?: ViewerSyncStatus) {
   return { server, ready };
 }
 
-async function openMemory(path: string, width: number, height: number, profile: string, sync?: ViewerSyncStatus) {
-  const { server, ready } = serve(bundle(), sync);
+async function openMemory(path: string, width: number, height: number, profile: string) {
+  const { server, ready } = serve(bundle());
   const url = new URL(path, server.url).href;
   const chrome = launchChrome(url, { remoteDebugging: true, profilePrefix: profile, extraFlags: [...UNTHROTTLED_TIMER_FLAGS, `--window-size=${width},${height}`] });
   await withTimeout(ready, 30_000, 'Memory did not become ready');
@@ -129,9 +127,7 @@ const BAR_FACTS = `(() => {
     expect(menu.role).toBe('menu');
     expect(menu.expanded).toBe('true');
     expect(menu.focused).toBe('Settings');
-    // The timeline carries its own Cloud Sync offer, so the trial link is not in the menu here (it is on the other pages).
     expect(menu.items.slice(0, 4)).toEqual(['Settings', 'Memory logs', 'Show welcome card', 'Documentation']);
-    expect(menu.items).not.toContain(PRO_TRIAL_SHORT);
     expect(menu.items).toContain('Documentation');
     expect(await page.evaluate(`[...document.querySelectorAll('.header-menu [role="menuitemradio"]')].map(item => item.getAttribute('aria-checked') + ':' + item.textContent).slice(0, ${THEME_PREFERENCES.length})`))
       // Nothing saved, so the choice that follows the system is the checked one.
@@ -153,7 +149,6 @@ const BAR_FACTS = `(() => {
     await key(page, 'ArrowDown', 'ArrowDown', 40);
     await enter(page);
     expect(await page.evaluate(`location.hash`)).toBe('#/logs');
-    expect(await page.evaluate(`[...document.querySelectorAll('.header-menu [role="menuitem"]')].map(item => item.textContent)`)).toContain(PRO_TRIAL_SHORT);
     // Show welcome card brings the welcome back on the timeline (its saved flag cleared) from any page.
     await page.evaluate(`document.querySelector('.mem-bar .header-more').focus()`);
     await key(page, 'ArrowDown', 'ArrowDown', 40);
@@ -187,12 +182,8 @@ const BAR_FACTS = `(() => {
 (chromeExecutablePath ? it : it.skip)('on a 390px phone the places are in a bottom bar, the top keeps the mark, Find work and "…", and every control is 44px', async () => {
   let opened: Awaited<ReturnType<typeof openMemory>> | undefined;
   try {
-    opened = await openMemory(MEMORY_PLACE.address, 390, 844, 'claude-mem-viewer-phone-', composeViewerSyncStatus(null, null, null));
+    opened = await openMemory(MEMORY_PLACE.address, 390, 844, 'claude-mem-viewer-phone-');
     const { page } = opened;
-    await withTimeout(page.evaluate(`new Promise(resolve => {
-      const check = () => document.querySelector('.mem-gift') ? resolve(true) : setTimeout(check, 30);
-      check();
-    })`), 5_000, 'Eligible timeline gift did not appear');
     const facts = await page.evaluate(BAR_FACTS);
     expect(facts.places).toEqual([]);
     expect(facts.memory).toEqual([]);
@@ -205,20 +196,6 @@ const BAR_FACTS = `(() => {
     // document, so Tab reaches the page before the places at its foot (as My Work's own bottom bar).
     expect(await page.evaluate(`Math.round(document.querySelector('.mem-bottom-bar').getBoundingClientRect().bottom) === window.innerHeight`)).toBe(true);
     expect(await page.evaluate(`Boolean(document.querySelector('main').compareDocumentPosition(document.querySelector('.mem-bottom-bar')) & Node.DOCUMENT_POSITION_FOLLOWING)`)).toBe(true);
-    // The Cloud Sync offer opens in a new tab and comes before the timeline's find box.
-    expect(await page.evaluate(`(() => {
-      const gift = document.querySelector('.mem-gift');
-      return {
-        links: [...document.querySelectorAll('a[href="https://cmem.ai/sync?utm_source=timeline_gift&utm_campaign=holiday_cloud_sync"]')].map(link => ({ inGift: gift.contains(link), opensIn: link.target })),
-        giftBeforeFind: Boolean(gift.compareDocumentPosition(document.querySelector('.mem-toolbar')) & Node.DOCUMENT_POSITION_FOLLOWING),
-      };
-    })()`)).toEqual({ links: [{ inGift: true, opensIn: '_blank' }], giftBeforeFind: true });
-    // The timeline carries the offer, so the menu leaves its trial link out there.
-    await page.evaluate(`document.querySelector('.header-more').focus()`);
-    await key(page, 'ArrowDown', 'ArrowDown', 40);
-    expect(await page.evaluate(`({ first: document.activeElement.textContent,
-      trial: !!document.querySelector('.header-menu [role="menuitem"][href="https://cmem.ai/cloud-sync?from=viewer"]') })`))
-      .toEqual({ first: 'Settings', trial: false });
   } finally { opened?.page.close(); await opened?.chrome.close(); opened?.server.stop(true); }
 }, 60_000);
 

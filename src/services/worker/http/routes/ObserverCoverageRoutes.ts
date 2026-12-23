@@ -18,7 +18,21 @@ import type { ObserverRecoveryRunner } from '../../observer-recovery.js';
 import { BaseRouteHandler } from '../BaseRouteHandler.js';
 import { gapsQuerySchema } from '../../observer-gaps-query.js';
 import { backfillOptions, type TitansBackfill } from '../../../history-import/titans-backfill.js';
-import { requireRecoveryLocal } from './SyncRecoveryRoutes.js';
+import type { NextFunction } from 'express';
+import { hasForwardedClientHeaders, hasLoopbackHostHeader, isLocalhost } from '../../../../server/middleware/request-auth-helpers.js';
+import { isForeignBrowserRead } from './SettingsRoutes.js';
+
+
+/** Recovery owns sensitive scope/authority controls, even when the viewer is broadcast remotely. */
+function requireRecoveryLocal(req: Request, res: Response, next: NextFunction): void {
+  if (!isLocalhost(req) || !hasLoopbackHostHeader(req) || hasForwardedClientHeaders(req)
+    || req.get('sec-fetch-site') === 'cross-site' || isForeignBrowserRead(req)
+    || (req.method === 'POST' && !req.is('application/json'))) {
+    res.status(403).json({ code: 'recovery_local_only' }); return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+}
 
 // Request fields are length-bounded so a malformed body cannot allocate
 // unbounded strings; recovery run ids are worker-generated UUIDs.

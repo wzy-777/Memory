@@ -20,7 +20,7 @@ The moment that sends them looking: a fresh session (a new day, a compaction, a 
 
 **The next session starts where the last one left off.**
 
-Everything else serves that. Search lets the agent pull back the details. The viewer lets you watch the notes being written. Cloud sync and CMEM Pro carry the same memory to your other machines and agents. TeamBrain shares it with your team. None of them is a second headline.
+Everything else serves that. Search lets the agent pull back the details. The viewer lets you watch the notes being written. CMEM Pro runs the observer as a hosted service. None of that is a second headline.
 
 How it pulls that off, in one breath: an observer watches your agent work and writes short notes (observations) about what it read, changed and decided. When a new session starts, the agent gets a compact index of the notes that matter and fetches full details only when it needs them.
 
@@ -57,8 +57,6 @@ One word for each thing, everywhere it appears.
 | worker | The small local service that stores and serves memory | "daemon", "background server" | `worker-service`, port setting `CLAUDE_MEM_WORKER_PORT` |
 | viewer | The page in your browser where you watch observations arrive | "dashboard", "web UI" | `src/ui/viewer`, served at `/viewer` |
 | mem-search | The search skill: index first, then timeline, then full details | "Smart Search" as a separate name | MCP tools `search`, `timeline`, `get_observations` |
-| CMEM Pro | The paid plan: the hosted claude-mem observer plus cloud sync | "cmem Pro", "Cloud Pro" | `CLAUDE_MEM_PRO_*` settings, `pro-promo.ts` |
-| cloud sync | Your memory, backed up to cmem.ai and shared across your devices | "Cloud Sync" mid-sentence | `src/services/sync` |
-| TeamBrain | One shared memory for a team; your own memory stays yours | "team memory" as a product name | `src/shared/teambrain.ts` |
+| CMEM Pro | The paid plan: the hosted claude-mem observer | "cmem Pro", "Cloud Pro" | `CLAUDE_MEM_PRO_*` settings |
 
 Names that can't change, because people's settings, scripts and links depend on them: the `claude-mem` command and its flags, settings keys, MCP tool names, URLs, and database tables. When the product word and the code name differ, this table is where the mapping lives.

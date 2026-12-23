@@ -30,7 +30,7 @@ node dist/npx-cli/index.js import chats "/path/to/your/export"
 
 Select a ChatGPT or Claude export, or a local Claude Code or Codex JSONL session. The preview reports how many chats, projects and dated messages it recognizes in the last 30 days. If your export omits a project association, you can supply a fallback with `--project "Project name"`.
 
-With `--apply`, the local model selects short passages after Claude-Mem applies your configured privacy filters. Each saved fact quotes the original speaker, carries the source message’s date, and follows your existing Cloud Sync settings. Use the isolated data directory above for a private test.
+With `--apply`, the local model selects short passages after Claude-Mem applies your configured privacy filters. Each saved fact quotes the original speaker, carries the source message’s date, and stays in the local claude-mem database. Use the isolated data directory above for a private test.
 
 ## Compare the original date with the timeline
 

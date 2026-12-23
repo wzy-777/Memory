@@ -1,9 +1,3 @@
-<p align="center">
-  <a href="https://cmem.ai">
-    <img src="../public/cloud-sync-bees.gif" alt="Herkese Bulut Eşitleme! Claude-Mem ana sayfasını ziyaret edin." width="480">
-  </a>
-</p>
-
 <h1 align="center">
   <br>
   <a href="https://github.com/thedotmack/claude-mem">
@@ -133,7 +127,7 @@
 </p>
 
 <p align="center">
-  Claude-Mem, ajanınızın yanında çalışıp yaptıklarını not alan ikinci bir ajan kullanır. Sonraki oturum, önemli bilgilerin kısa bir diziniyle başlar; ayrıntılar yalnızca gerektiğinde getirilir. Claude Code, Codex, Cursor, OpenCode ve 11 ajan daha desteklenir. Copilot CLI, Goose, Roo Code, Warp ve Zed belleğinizde arama yapabilir, ancak bu ajanların oturumları kaydedilmez.
+  Claude-Mem, ajanınızın yanında çalışıp yaptıklarını not alan ikinci bir ajan kullanır. Sonraki oturum, önemli bilgilerin kısa bir diziniyle başlar; ayrıntılar yalnızca gerektiğinde getirilir. Claude Code, Codex, Cursor, OpenCode ve daha fazla ajan desteklenir. Copilot CLI, Goose, Roo Code, Warp ve Zed belleğinizde arama yapabilir, ancak bu ajanların oturumları kaydedilmez.
 </p>
 
 ---
@@ -194,10 +188,9 @@ npx claude-mem install --ide antigravity
 npx claude-mem install --ide omp
 ```
 
-**Pi ve DeepSeek Harness**, arka plan hizmetini kullanır. Kayıt, bellekten bilgi getirme ve sorun giderme için [yerel entegrasyon kurulumuna](../native-harness-integrations.md) bakın.
+**DeepSeek Harness**, arka plan hizmetini kullanır. Kayıt, bellekten bilgi getirme ve sorun giderme için [yerel entegrasyon kurulumuna](../native-harness-integrations.md) bakın.
 
 ```bash
-npx claude-mem install --ide pi
 npx claude-mem install --ide dsh --dsh-profile tui
 ```
 
@@ -215,25 +208,14 @@ Grok Bot'un olay kancaları olmadığı için sohbet günlüğü dosyaları izle
 
 **İsteğe bağlı farkındalık notları:** Önemli gözlemler (`decision`, `bugfix`, `security_alert`, `sensitive`), botun `memory/log/YYYY-MM.md` dosyasına tarihli `- YYYY-MM-DD [awareness] …` satırları olarak eklenir. Grok Bot bu günlüğü zaten diskten yeniden okur. Bu işlem `profile.md` dosyasına, kullanıcı belleğine veya proje belleğine yazmaz. Etkinleştirmek için `CLAUDE_MEM_GROK_BOT_AWARENESS_ENABLED=true` ayarını kullanın ve `CLAUDE_MEM_GROK_BOT_AWARENESS_AGENT_IDS` değerine ajanlarınızın UUID'lerini girin (varsayılan olarak boştur).
 
-#### 🦞 OpenClaw Gateway
-
-Claude-Mem'i tek komutla [OpenClaw](https://openclaw.ai) ağ geçitlerine kalıcı bellek eklentisi olarak kurun:
-
-```bash
-curl -fsSL https://install.cmem.ai/openclaw.sh | bash
-```
-
-Kurulum aracı bağımlılıkları, eklenti kurulumunu, yapay zekâ sağlayıcısının yapılandırmasını ve arka plan hizmetinin başlatılmasını yönetir. İsterseniz Telegram, Discord, Slack ve diğer platformlara gerçek zamanlı gözlem akışları da gönderir. Ayrıntılar için [OpenClaw entegrasyon kılavuzuna](https://docs.claude-mem.ai/openclaw-integration) bakın.
-
 ## Neler sunar?
 
 - 🧠 **Sonraki oturum kaldığınız yerden başlar.** Her oturum, geçmiş gözlemlerin kısa bir diziniyle açılır. Katmanlı yapı sayesinde ajan yalnızca gerektiğinde ayrıntıları açar. Başlık bölümünde her katmanın token maliyeti gösterilebilir.
 - 🔍 **Üzerinde çalıştığınız konuları bulun.** mem-search becerisi proje geçmişinizi üç adımda arar: dizin, zaman çizelgesi ve ayrıntılar. Böylece ajan yalnızca açtığı bilgiler için token harcar.
 - 🖥️ **Çalışmaları canlı izleyin ve takip edin.** Çalışmalarım (My Work), başlangıçta ekrana yazdırılan arka plan hizmeti URL'sinde canlı istekleri, ilerlemeyi, size devredilen işleri ve kayıtlı inceleme kuyruğunu gösterir. [Kullanım kılavuzu](https://docs.claude-mem.ai/usage/my-work). Bellek, oturumlar ve ayarlar `/viewer` adresindedir.
-- 👥 **İsterseniz ekibinizle paylaşın.** TeamBrain, Çalışmalarım'ın yanında sunulan isteğe bağlı bir ortak çalışma alanıdır. Ekip iş listelerini, kimin ne yaptığını ve bağlantılı bulguları gösterir. Herkes ne paylaşacağını kendisi seçer; kişisel istekler ve inceleme notları ayrı tutulur. [Ekip oluşturun](https://cmem.ai/teambrain/start).
 - 💻 **Claude Desktop'tan arama yapın.** Claude Desktop konuşmalarınızdan belleğinizde arama yapabilirsiniz.
 - 🔒 **Hassas bilgileri kaydın dışında tutun.** `<private>` etiketleri arasına aldığınız içerikler saklanmaz.
-- 🖼️ **Ekran görüntüleri varsayılan olarak saklanır.** Araçların aldığı ekran görüntülerinin dönüştürülmüş kopyaları `~/.claude-mem/media-v1/` altında tutulur ve Çalışmalarım'da gösterilir. Görüntüler yalnızca bulut eşitlemesi açıksa cmem.ai'a yüklenir; gözlemci modele ise yalnızca görüntü işleme ayrıca etkinleştirilmişse gönderilir. Saklamayı Ayarlar'daki “Keep images” (Görüntüleri sakla) seçeneğiyle kapatabilirsiniz ([ayrıntılar](https://docs.claude-mem.ai/configuration#screenshots-and-images)).
+- 🖼️ **Ekran görüntüleri varsayılan olarak saklanır.** Araçların aldığı ekran görüntülerinin dönüştürülmüş kopyaları `~/.claude-mem/media-v1/` altında tutulur ve Çalışmalarım'da gösterilir. Görüntüler yalnızca görüntü işleme ayrıca etkinleştirilmişse gözlemci modele gönderilir. Saklamayı Ayarlar'daki “Keep images” (Görüntüleri sakla) seçeneğiyle kapatabilirsiniz ([ayrıntılar](https://docs.claude-mem.ai/configuration#screenshots-and-images)).
 - ⚙️ **Oturuma hangi bağlamın ekleneceğini seçin.** Yeni oturumun başlangıcında kullanılacak bilgileri ayrıntılı ayarlarla belirleyin.
 - 🤖 **Ek işlem gerektirmez.** Kurulumdan sonra kendiliğinden çalışır.
 - 🔗 **Geçmiş çalışmalara atıfta bulunun.** Her gözlemin bir kimliği vardır. Bu kimlikle arka plan hizmetinin API'si üzerinden gözleme atıfta bulunabilir veya gözlemi web görüntüleyicisinde açabilirsiniz.
@@ -249,7 +231,6 @@ Kurulum aracı bağımlılıkları, eklenti kurulumunu, yapay zekâ sağlayıcı
 - **[Kurulum kılavuzu](https://docs.claude-mem.ai/installation)** — Hızlı başlangıç ve gelişmiş kurulum
 - **[Kullanım kılavuzu](https://docs.claude-mem.ai/usage/getting-started)** — Claude-Mem'in otomatik çalışma biçimi
 - **[Arama araçları](https://docs.claude-mem.ai/usage/search-tools)** — Doğal dille proje geçmişinde arama
-- **[Bulut eşitlemesi](https://docs.claude-mem.ai/cloud-sync)** — Belleğinizi cmem.ai'a yedekleyin; ayrı bir arka plan programı gerekmez, hizmet her yazma işleminde eşitleme yapar.
 
 ### En iyi uygulamalar
 

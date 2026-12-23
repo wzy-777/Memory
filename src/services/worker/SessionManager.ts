@@ -69,8 +69,8 @@ export class SessionManager {
   private sessions: Map<number, ActiveSession> = new Map();
   /**
    * The mode each session was last set to, kept after its live session ends:
-   * a session evicted and created again, or Cursor's observer created lazily
-   * after its first prompt, starts in it. Oldest dropped past the cap.
+   * a session evicted and created again starts in it. Oldest dropped past the
+   * cap.
    */
   private readonly rememberedModes = new Map<number, RememberedMode>();
   /** Saves rememberedModes after each change, so a worker restart keeps them. */

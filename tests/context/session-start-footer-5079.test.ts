@@ -7,7 +7,6 @@ import {
 } from '../../src/cli/handlers/context.js';
 import { CONTEXT_OUTPUT_LIMIT, TERMINAL_BANNER_RESERVE_CHARS } from '../../src/services/context/ContextBudget.js';
 import { fitContextForDelivery } from '../../src/services/context/ContextBuilder.js';
-import { TEAMBRAIN_DISCOVERY_LINE } from '../../src/shared/teambrain.js';
 import type { ContextConfig, Observation } from '../../src/services/context/types.js';
 
 // The SessionStart hook puts the trial and TeamBrain lines above the terminal
@@ -15,12 +14,12 @@ import type { ContextConfig, Observation } from '../../src/services/context/type
 // `systemMessage`, which Claude Code caps at 10,000 characters (#5079).
 describe('SessionStart systemMessage stays within the field cap (#5079)', () => {
   const viewerUrl = 'http://localhost:37777';
-  const header = sessionStartBannerHeader('claude-mem free trial: 30 days left', TEAMBRAIN_DISCOVERY_LINE);
+  const header = sessionStartBannerHeader('claude-mem free trial: 30 days left');
 
   it('keeps the countdown without offering a second trial', () => {
     const countdown = 'claude-mem free trial: 5 days left';
-    expect(sessionStartBannerHeader(countdown, null, 'trial')).toBe(countdown);
-    expect(sessionStartBannerHeader(null, null, 'pro')).toBe('');
+    expect(sessionStartBannerHeader(countdown)).toBe(countdown);
+    expect(sessionStartBannerHeader(null)).toBe('');
   });
 
   it('closes on the viewer link and the count of timeline rows shown', () => {
@@ -43,7 +42,7 @@ describe('SessionStart systemMessage stays within the field cap (#5079)', () => 
     expect(countTerminalTimelineRows(preview, true)).toBe(3);
   });
 
-  it('counts the plain block\'s rows, which antigravity-cli shows, and not its day headings', () => {
+  it('counts the plain block\'s rows, and not its day headings', () => {
     const block = [
       'Access Claude-Mem Rules + Tools: ~/.claude-mem/RULES-AND-TOOLS.md',
       '',

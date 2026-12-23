@@ -125,7 +125,7 @@ def start_model(handler):
 
 
 def clean_env(root, port):
-    # Start from an allowlist so real keys and local Claude-Mem/Hermes profiles
+    # Start from an allowlist so real keys and local Claude-Mem profiles
     # cannot leak into the synthetic worker or the host under test.
     env = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "LANG") if key in os.environ}
     env.update(

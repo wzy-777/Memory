@@ -14,16 +14,13 @@ description: "Persistent memory for Grok Bot — no host hooks, no Claude CLI, n
   <Card title="CMEM Pro default" icon="cloud">
     `npx claude-mem install --ide grok-bot` pre-selects CMEM Pro. `--provider host` is opt-in.
   </Card>
-  <Card title="Independent of Cursor" icon="puzzle-piece">
-    Install Grok Bot only, Cursor only, or both. Neither host requires the other.
-  </Card>
   <Card title="MCP search" icon="magnifying-glass">
     Search past sessions with the 3-layer memory tools.
   </Card>
 </CardGroup>
 
 <Info>
-This install path ships in **claude-mem 13.24** ([PR #3842](https://github.com/thedotmack/claude-mem/pull/3842)). npm 13.23.x does not yet accept `--ide grok-bot`. Grok Bot is **not** Grok Build CLI. Plugin id: **`claude-mem-grok-bot`**.
+This install path ships in **claude-mem 13.24** ([PR #3842](https://github.com/thedotmack/claude-mem/pull/3842)). npm 13.23.x does not yet accept `--ide grok-bot`. Plugin id: **`claude-mem-grok-bot`**.
 </Info>
 
 ## How it works
@@ -198,33 +195,15 @@ provide a transcript, use on-demand MCP recall where the client supports it.
 ### Nothing is being stored
 
 - Confirm the worker is up and you did **not** restart a healthy one.
-- CMEM Pro: check `/api/health` (provider openrouter) and `/api/sync/status`. See [CMEM Pro (manual / headless)](/cmem-pro-headless).
+- CMEM Pro: check `/api/health` (provider openrouter). See [CMEM Pro (manual / headless)](/cmem-pro-headless).
 - Host observer: confirm the reply is XML (`skip_summary` or `observation`), and the shim is not on the worker port (macOS: worker 37777 → shim 37778).
 
 ### `npx claude-mem install --ide grok-bot` is rejected
 
 You are on npm **13.23.x or earlier**. This host lands in **13.24** with [PR #3842](https://github.com/thedotmack/claude-mem/pull/3842).
 
-### I also use Cursor
-
-`--ide` is a single string. Run a second install for Cursor; do not stack `--ide` flags on one command:
-
-```bash
-npx claude-mem install --ide grok-bot
-npx claude-mem install --ide cursor
-```
-
-Cursor uses hooks (`npx claude-mem hook cursor …`) and `platformSource=cursor`. Grok Bot still has no hooks. See [Cursor Integration](/cursor).
-
-### This is not Grok Build
-
-The Grok **Build** CLI marketplace (`xai-org/plugin-marketplace`) is a different catalog. This page is Grok Bot only.
-
-Grok Build loads the Claude plugin's `hooks/hooks.json` (this plugin's skills and `mcp-search` stay on that host). Runtime hooks there are exec form (`claude-mem` plus arguments, no shell command string). The claude-code adapter accepts Grok Build's camelCase payload (`toolName`, `toolInput`, `toolResult`, `lastAssistantMessage`, `userPrompt`), and the file-context matcher includes Grok Build's `read_file` tool, whose `target_file` is read as the file path. Grok Build does not inject SessionStart or UserPromptSubmit stdout into the model; capture still runs. For memory at session start there, see [Grok Build Integration](/grok-build).
-
 ## Next steps
 
 - [CMEM Pro (manual / headless)](/cmem-pro-headless) — default observer settings
 - [Search Tools](/usage/search-tools) — query project history
 - [Configuration](/configuration) — settings and environment variables
-- [Cursor Integration](/cursor) — if you also run Cursor

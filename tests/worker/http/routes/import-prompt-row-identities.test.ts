@@ -11,9 +11,6 @@ import { SearchRoutes } from '../../../../src/services/worker/http/routes/Search
 import { SearchManager } from '../../../../src/services/worker/SearchManager.js';
 import { FormattingService } from '../../../../src/services/worker/FormattingService.js';
 import { TimelineService } from '../../../../src/services/worker/TimelineService.js';
-import { getNativeContentOperation } from '../../../../src/services/sync/CloudSync.js';
-import { decodeChanges } from '../../../../src/services/sync/SyncClient.js';
-import { SyncApply } from '../../../../src/services/sync/SyncApply.js';
 
 async function serve(store: SessionStore, search = false) {
   const app = express();
@@ -29,63 +26,6 @@ async function serve(store: SessionStore, search = false) {
     listener.closeAllConnections(); listener.close(() => resolve());
   }) };
 }
-
-it('round-trips distinct synced prompts sharing a turn number through the real exporter and HTTP import', async () => {
-  const source = new SessionStore(':memory:');
-  const target = new SessionStore(':memory:');
-  const directory = mkdtempSync(join(tmpdir(), 'cmem-prompt-identities-'));
-  const sourceHttp = await serve(source, true);
-  const targetHttp = await serve(target);
-  try {
-    const apply = new SyncApply(source.db, { deviceId: 'exporting-device' });
-    for (const [index, text] of ['needle first request', 'needle different request', 'needle first request'].entries()) {
-      const origin = new SessionStore(':memory:');
-      try {
-        const sid = origin.createSDKSession('shared-conversation', 'prompt-project', 'Opening');
-        origin.ensureMemorySessionIdRegistered(sid, 'shared-memory');
-        // Independent devices number their first stored prompt as turn 1.
-        const id = origin.saveUserPrompt('shared-conversation', 1, text, sid, undefined, undefined, 1_790_000_000_000 + index);
-        const operation = getNativeContentOperation(origin.db, 'prompt', String(id), `origin-${index}`)!.operation;
-        const result = apply.applyOps(decodeChanges([{ ...operation, seq: String(index + 1), server_ts: '1790000000100' }]));
-        expect(result.quarantined).toBe(0);
-      } finally { origin.close(); }
-    }
-    const output = join(directory, 'export.json');
-    const root = resolve(import.meta.dir, '../../../..');
-    const child = Bun.spawn([process.execPath, join(root, 'scripts/export-memories.ts'), 'needle', output, '--project=prompt-project'], {
-      cwd: root, env: { ...process.env, CLAUDE_MEM_DATA_DIR: join(directory, 'settings'),
-        CLAUDE_MEM_WORKER_HOST: '127.0.0.1', CLAUDE_MEM_WORKER_PORT: String(sourceHttp.port), DO_NOT_TRACK: '1' },
-      stdout: 'pipe', stderr: 'pipe',
-    });
-    const [exit, stderr] = await Promise.all([child.exited, new Response(child.stderr).text(), new Response(child.stdout).text()]);
-    if (exit !== 0) throw new Error(stderr);
-    const exported = JSON.parse(readFileSync(output, 'utf8'));
-    expect(exported.totalPrompts).toBe(3);
-    expect(exported.prompts.map((row: { prompt_number: number }) => row.prompt_number)).toEqual([1, 1, 1]);
-    // The destination already has its own first turn in this conversation.
-    const native = target.createSDKSession('shared-conversation', 'prompt-project', 'Local opening');
-    target.saveUserPrompt('shared-conversation', 1, 'Local request', native, undefined, undefined, 1_789_000_000_000);
-    for (const replay of [false, true]) {
-      const response = await fetch(`${targetHttp.url}/api/import`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(exported),
-      });
-      expect(response.status).toBe(200);
-      expect((await response.json()).stats).toMatchObject({
-        promptsImported: replay ? 0 : 3, promptsSkipped: replay ? 3 : 0, promptsRejected: 0,
-      });
-    }
-    const restored = target.db.query('SELECT prompt_text, created_at_epoch FROM user_prompts ORDER BY created_at_epoch').all();
-    expect(restored).toEqual([
-      { prompt_text: 'Local request', created_at_epoch: 1_789_000_000_000 },
-      { prompt_text: 'needle first request', created_at_epoch: 1_790_000_000_000 },
-      { prompt_text: 'needle different request', created_at_epoch: 1_790_000_000_001 },
-      { prompt_text: 'needle first request', created_at_epoch: 1_790_000_000_002 },
-    ]);
-  } finally {
-    await sourceHttp.close(); await targetHttp.close();
-    source.close(); target.close(); rmSync(directory, { recursive: true, force: true });
-  }
-});
 
 it('keeps distinct native receipts with identical preview, timestamp and turn number', () => {
   const source = new SessionStore(':memory:');

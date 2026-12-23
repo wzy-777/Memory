@@ -9,7 +9,6 @@ import {
   MAX_VALIDATION_MESSAGE_CHARS,
   MAX_VALIDATION_PATH_CHARS,
   parseValidationIssues,
-  stripValidationArgumentsBlock,
 } from "../../src/integrations/tool-call-issues.js";
 
 describe("parseValidationIssues", () => {
@@ -98,26 +97,6 @@ describe("parseValidationIssues", () => {
     ]);
   });
 
-  it("reads Pi 1.0.4 multi-line CRLF validation errors, preserves colons in messages, and stops before Received arguments", () => {
-    const message = [
-      'Validation failed for tool "read":',
-      "  - path: must have required property 'path'",
-      '  - options.pattern: must match pattern "a: b"',
-      "  - root: must NOT have additional properties",
-      "",
-      "Received arguments:",
-      '{"path":"do-not-log","note":"invalid arguments: missing required property \\"secret\\""}',
-    ].join("\r\n");
-    const issues = parseValidationIssues(message);
-    expect(issues).toEqual([
-      { path: "path", message: "must have required property 'path'" },
-      { path: "options.pattern", message: 'must match pattern "a: b"' },
-      { path: "root", message: "must NOT have additional properties" },
-    ]);
-    expect(JSON.stringify(issues)).not.toContain("do-not-log");
-    expect(JSON.stringify(issues)).not.toContain("secret");
-  });
-
   it("picks at most one format per message by first line position and anchors DSH to line 0", () => {
     const openCodeEmpty = [
       'Invalid arguments for tool "x":',
@@ -134,9 +113,6 @@ describe("parseValidationIssues", () => {
 
     const openCodeFirst = 'Invalid arguments for tool "x":\n- a: Missing key\nError: invalid arguments: missing required property "fields"';
     expect(parseValidationIssues(openCodeFirst)).toEqual([{ path: "a", message: "Missing key" }]);
-
-    const piFirst = 'Validation failed for tool "read":\n  - path: must be string\nInvalid arguments for tool "x":\n- a: Missing key';
-    expect(parseValidationIssues(piFirst)).toEqual([{ path: "path", message: "must be string" }]);
 
     expect(parseValidationIssues("permission denied")).toEqual([]);
     expect(parseValidationIssues(undefined)).toEqual([]);
@@ -179,38 +155,13 @@ describe("boundValidationIssues", () => {
   });
 });
 
-describe("stripValidationArgumentsBlock", () => {
-  it("removes Received arguments JSON from Pi validation errors including 0-issue Unknown validation error and trailing spaces", () => {
-    const raw = [
-      'Validation failed for tool "read":',
-      "  - path: must have required property 'path'",
-      "",
-      "Received arguments:   ",
-      '{"secret":"sk-live-secret"}',
-    ].join("\n");
-    const stripped = stripValidationArgumentsBlock(raw);
-    expect(stripped).toBe('Validation failed for tool "read":\n  - path: must have required property \'path\'');
-    expect(stripped).not.toContain("sk-live-secret");
-    expect(stripped).not.toContain("Received arguments:");
-
-    const unknown = 'Validation failed for tool "read":\nUnknown validation error\n\nReceived arguments:\n{"secret":"sk-unknown"}';
-    expect(stripValidationArgumentsBlock(unknown)).toBe('Validation failed for tool "read":\nUnknown validation error');
-    expect(stripValidationArgumentsBlock(unknown)).not.toContain("sk-unknown");
-  });
-
-  it("leaves non-Pi messages untouched", () => {
-    const plain = "Permission denied\n\nReceived arguments:\nkeep-unrelated-output";
-    expect(stripValidationArgumentsBlock(plain)).toBe(plain);
-  });
-});
-
 describe("buildQualifiedToolError", () => {
-  it("strips Pi arguments, caps at MAX_TOOL_ERROR_CHARS, and attaches bounded validationIssues only when present", () => {
-    const piRaw = 'Validation failed for tool "read":\n  - path: must be string\n\nReceived arguments:\n{"secret":"x"}';
-    expect(buildQualifiedToolError(piRaw)).toEqual({
+  it("caps at MAX_TOOL_ERROR_CHARS, and attaches bounded validationIssues only when present", () => {
+    const dshRaw = 'Error: invalid arguments: missing required property "fields"';
+    expect(buildQualifiedToolError(dshRaw)).toEqual({
       is_error: true,
-      error: 'Validation failed for tool "read":\n  - path: must be string',
-      validationIssues: [{ path: "path", message: "must be string" }],
+      error: dshRaw,
+      validationIssues: [{ path: "fields", message: "Missing key" }],
     });
     expect(buildQualifiedToolError("Permission denied")).toEqual({ is_error: true, error: "Permission denied" });
     expect(buildQualifiedToolError("e".repeat(MAX_TOOL_ERROR_CHARS + 50)).error).toHaveLength(MAX_TOOL_ERROR_CHARS);
@@ -235,7 +186,7 @@ describe("buildQualifiedToolError", () => {
 });
 
 describe("classifyValidationIssue", () => {
-  it("maps Pi, DSH, and OpenCode messages to a closed allowlist and falls back to invalid value", () => {
+  it("maps DSH and OpenCode messages to a closed allowlist and falls back to invalid value", () => {
     expect(classifyValidationIssue("must have required property 'path'")).toBe("Missing required key");
     expect(classifyValidationIssue("Missing key")).toBe("Missing required key");
     expect(classifyValidationIssue("must be string")).toBe("Expected string");

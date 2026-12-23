@@ -6,7 +6,7 @@ import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { SessionStore } from '../../../src/services/sqlite/SessionStore.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../../../src/services/sqlite/connection.js';
-import { ensureLocalDeviceIdentity } from '../../../src/services/sync/local-device-identity.js';
+import { ensureLocalDeviceIdentity } from '../../../src/shared/local-device-identity';
 import { groupIdFor } from '../../../src/services/work-view/request-groups.mjs';
 import { SharedLedgerAdapter } from '../../../src/services/work-view/shared-ledger-adapter.mjs';
 import { readSharedRecords } from '../../../src/services/work-view/shared-record-store.mjs';

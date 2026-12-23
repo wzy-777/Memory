@@ -68,7 +68,6 @@ import {
   renderObserverQuotaCooldownNotice,
 } from '../../shared/observer-health.js';
 import { cooldownAppliesToCurrentAccount, isOtherActiveSessionScopeHold } from '../../shared/quota-cooldown.js';
-import { readSyncHealth, renderSyncHealthWarning } from '../../shared/sync-health.js';
 import { resolveRuntimeContext, type ServerRuntimeContext } from '../hooks/runtime-selector.js';
 import { fetchServerContextRows, type ServerContextRows } from './ServerContextRows.js';
 import { ModeManager } from '../domain/ModeManager.js';
@@ -378,12 +377,6 @@ export function observerHealthWarning(forHuman: boolean = false): string {
     const infoLine = `ℹ Observer: ${sessionScopedHoldCount} session model scope(s) currently in quota cooldown (other models continue normally).`;
     notice = notice ? `${notice}\n${infoLine}` : infoLine;
   }
-  // Cloud sync health rides the same slot: a paused (401/403) or long-failing
-  // sync is the other outage users otherwise discover only by missing memories.
-  const syncNotice = renderSyncHealthWarning(readSyncHealth());
-  if (syncNotice) {
-    notice = notice ? `${notice}\n\n${syncNotice}` : syncNotice;
-  }
   if (!notice) {
     return '';
   }
@@ -606,7 +599,7 @@ export function renderContextFromRows(
   const host = input?.platformSource;
   // These hosts can finish a turn without supplying a detailed session summary.
   // Give the latest observation's saved facts a chance to carry exact details.
-  const config = (host === 'cursor' || host === 'devin') && scope.config.fullObservationCount === 0
+  const config = host === 'devin' && scope.config.fullObservationCount === 0
     ? { ...scope.config, fullObservationCount: 1, fullObservationField: 'facts' as const }
     : scope.config;
   const workStateSection = input?.workStateSection ?? '';

@@ -45,7 +45,7 @@ beforeEach(async () => {
   resolved = [];
   resolveReplica = async (id) => { resolved.push(id); };
   const app = express();
-  new MediaRoutes(() => media, id => resolveReplica(id)).setupRoutes(app);
+  new MediaRoutes(() => media).setupRoutes(app);
   await new Promise<void>(resolve => {
     server = app.listen(0, '127.0.0.1', () => {
       const address = server.address();
@@ -79,17 +79,6 @@ describe('GET /api/media/status', () => {
       { id: MISSING, state: 'deleted' },
       { id: DELETED, state: 'deleted' },
     ] });
-  });
-
-  it('resolves each id first, so a downloaded replica answers ready on the same call', async () => {
-    resolveReplica = async (id) => {
-      resolved.push(id);
-      if (id === REPLICA) db.prepare(`UPDATE media_attachments SET state='ready' WHERE id=?`).run(id);
-    };
-    const body = await (await status(`${REPLICA},${READY},${REPLICA}`)).json();
-    expect(body.attachments).toEqual([{ id: REPLICA, state: 'ready' }, { id: READY, state: 'ready' }]);
-    // Duplicates are asked once.
-    expect(resolved.sort()).toEqual([READY, REPLICA].sort());
   });
 
   it('keeps a replica whose download failed as pending instead of failing the whole strip', async () => {

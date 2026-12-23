@@ -10,7 +10,6 @@ import { ModeManager } from '../../src/services/domain/ModeManager.js';
 import { CONTEXT_OUTPUT_LIMIT } from '../../src/services/context/ContextBudget.js';
 import { buildCompactionNote, type ThreadPrompt } from '../../src/shared/compaction-note.js';
 import { OBSERVER_HEALTH_FILENAME } from '../../src/shared/observer-health.js';
-import { SYNC_HEALTH_FILENAME } from '../../src/shared/sync-health.js';
 import { paths } from '../../src/shared/paths.js';
 
 const PROJECT = 'compaction-note-catalog-app';
@@ -85,7 +84,6 @@ describe('the compaction note in the context block', () => {
 
   beforeEach(() => {
     rmSync(join(paths.dataDir(), OBSERVER_HEALTH_FILENAME), { force: true });
-    rmSync(join(paths.dataDir(), SYNC_HEALTH_FILENAME), { force: true });
     process.env.CLAUDE_MEM_WELCOME_HINT_ENABLED = 'false';
     clock = 0;
     store = new SessionStore();

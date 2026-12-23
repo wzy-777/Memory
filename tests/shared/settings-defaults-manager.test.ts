@@ -496,24 +496,13 @@ describe('SettingsDefaultsManager', () => {
         const wrapped = {
           theme: 'dark',
           CLAUDE_MEM_OPENROUTER_API_KEY: '****',
-          CLAUDE_MEM_CLOUD_SYNC_TOKEN: '',
-          CLAUDE_MEM_CLOUD_SYNC_USER_ID: '',
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: '',
-          env: {
-            CLAUDE_MEM_OPENROUTER_API_KEY: 'sk-or-v1-real',
-            CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'sync-token',
-            CLAUDE_MEM_CLOUD_SYNC_USER_ID: 'user-1',
-            CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://sync.example',
-          },
+          env: { CLAUDE_MEM_OPENROUTER_API_KEY: 'sk-or-v1-real' },
         };
         writeFileSync(settingsPath, JSON.stringify(wrapped));
 
         const result = SettingsDefaultsManager.loadFromFile(settingsPath, false);
 
         expect(result.CLAUDE_MEM_OPENROUTER_API_KEY).toBe('sk-or-v1-real');
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_TOKEN).toBe('sync-token');
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_USER_ID).toBe('user-1');
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.example');
       });
 
       it('flattens an old viewer\'s wrapped document with no real peers, keeping the env values and dropping the stale copies', () => {
@@ -615,50 +604,6 @@ describe('SettingsDefaultsManager', () => {
       );
     });
 
-    describe('legacy cloud sync hub URL migration', () => {
-      it('rewrites the pinned workers.dev host to sync.cmem.ai and persists', () => {
-        writeFileSync(settingsPath, JSON.stringify({
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://sync-hub.black-pond-afbb.workers.dev',
-          CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'tok',
-        }));
-
-        const result = SettingsDefaultsManager.loadFromFile(settingsPath);
-
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.cmem.ai');
-        const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
-        expect(parsed.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.cmem.ai');
-        expect(parsed.CLAUDE_MEM_CLOUD_SYNC_TOKEN).toBe('tok');
-      });
-
-      it('rewrites even when the stored URL has a trailing slash or http scheme', () => {
-        writeFileSync(settingsPath, JSON.stringify({
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'http://sync-hub.black-pond-afbb.workers.dev/',
-        }));
-
-        const result = SettingsDefaultsManager.loadFromFile(settingsPath);
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.cmem.ai');
-      });
-
-      it('rewrites the direct production Supabase function URL to sync.cmem.ai', () => {
-        writeFileSync(settingsPath, JSON.stringify({
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://ziczmqtpmaxbornfghye.supabase.co/functions/v1/cmem-sync',
-        }));
-
-        const result = SettingsDefaultsManager.loadFromFile(settingsPath);
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.cmem.ai');
-      });
-
-      it('leaves a different hub host untouched', () => {
-        writeFileSync(settingsPath, JSON.stringify({
-          CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://sync.example.test',
-        }));
-
-        const result = SettingsDefaultsManager.loadFromFile(settingsPath);
-        expect(result.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.example.test');
-        const parsed = JSON.parse(readFileSync(settingsPath, 'utf-8'));
-        expect(parsed.CLAUDE_MEM_CLOUD_SYNC_HUB_URL).toBe('https://sync.example.test');
-      });
-    });
 
     // Older installs had a shipped Claude id (dated Haiku 4.5, or Sonnet 4.5/4.6)
     // written in by the default or the installer. Model policy (CLAUDE.md): the
@@ -835,19 +780,6 @@ describe('SettingsDefaultsManager', () => {
       it('ships a default that is not itself retired', () => {
         expect(CURRENT).toBe('nvidia/nemotron-3.5-super-vl:free');
         expect(CURRENT).not.toBe(RETIRED);
-      });
-
-      // The retired id shipped in all three copies at once; a default changed in
-      // one place only would leave openclaw installs on a dead id.
-      it('keeps the openclaw installer copies of the default in sync', () => {
-        const installer = readFileSync(new URL('../../openclaw/install.sh', import.meta.url), 'utf-8');
-        const installerModels = [
-          // settings defaults and the openrouter provider override
-          ...installer.matchAll(/CLAUDE_MEM_OPENROUTER_MODEL(?::| =) '([^']+)'/g),
-          // completion summary
-          ...installer.matchAll(/provider_display="OpenRouter \(([^)]+)\)"/g),
-        ].map((match) => match[1]);
-        expect(installerModels).toEqual([CURRENT, CURRENT, CURRENT]);
       });
 
       it.each([
@@ -1538,16 +1470,6 @@ describe('SettingsDefaultsManager', () => {
       for (const key of SETTING_KEYS) expect(typeof defaults[key]).toBe('string');
     });
 
-    it('keeps the openclaw installer copies of the Gemini default in sync', () => {
-      const installer = readFileSync(new URL('../../openclaw/install.sh', import.meta.url), 'utf-8');
-      const installerModels = [
-        ...installer.matchAll(/CLAUDE_MEM_GEMINI_MODEL(?::| =) '([^']+)'/g),
-        ...installer.matchAll(/provider_display="Gemini \(([^)]+)\)"/g),
-      ].map((match) => match[1]);
-      const current = SettingsDefaultsManager.getAllDefaults().CLAUDE_MEM_GEMINI_MODEL;
-      expect(installerModels).toEqual([current, current, current]);
-    });
-
     // #2753 — new key: empty by default (fall through to
     // process.env.CLAUDE_CONFIG_DIR/default in oauth-token.ts's
     // resolveEffectiveClaudeConfigDir), overridable via file or env like any
@@ -1565,11 +1487,7 @@ describe('SettingsDefaultsManager', () => {
       expect(SettingsDefaultsManager.getAllDefaults().CLAUDE_MEM_OPENAI_COMPAT_SESSION_ENDPOINTS).toBe('');
     });
 
-    it('cloud sync content flush knobs default to 40 ops / 90s', () => {
-      const defaults = SettingsDefaultsManager.getAllDefaults();
-      expect(defaults.CLAUDE_MEM_CLOUD_SYNC_CONTENT_BATCH_SIZE).toBe('40');
-      expect(defaults.CLAUDE_MEM_CLOUD_SYNC_REQUEST_TIMEOUT_MS).toBe('90000');
-    });
+
   });
 
   describe('get', () => {

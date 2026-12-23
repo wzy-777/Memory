@@ -70,13 +70,12 @@ import { streamRows } from './stream-rows.js';
 import { ensureObserverUsageSchema } from './observer-usage-store.js';
 import { ensureMediaSchema } from './media.js';
 import { OBSERVATIONS_FTS_TRIGGERS_SQL, SESSION_SUMMARIES_FTS_TRIGGERS_SQL } from './SessionSearch.js';
-import { ensureSyncRecoverySchema } from '../sync/SyncRecovery.js';
 import {
   assertCanonicalDecimal,
   incrementCanonicalDecimal,
   validateCanonicalMutation,
   type CanonicalMutation,
-} from '../sync/CanonicalContent.js';
+} from '../../shared/canonical-content.js';
 import { CONCEPT_ARRAY_JSON_SQL } from './concept-array-sql.js';
 import { asMs, MILLIS_EPOCH_FLOOR } from '../telemetry/common.js';
 import { epochMs } from '../../shared/epoch-ms.js';
@@ -321,7 +320,7 @@ export class SessionStore {
   private localSyncDeviceId = '';
 
   constructor(dbPathOrDb: string | Database = DB_PATH, options: SessionStoreOptions = {}) {
-    this.syncOpsEnabled = options.syncOpsEnabled ?? true;
+    this.syncOpsEnabled = options.syncOpsEnabled ?? false;
     this.onSearchDocumentSaved = options.onSearchDocumentSaved;
     if (dbPathOrDb instanceof Database) {
       this.db = dbPathOrDb;
@@ -1259,7 +1258,6 @@ export class SessionStore {
    * decimal TEXT so a remote value is never rounded through a JS number.
    */
   private ensureSyncEntityLedger(): void {
-    ensureSyncRecoverySchema(this.db);
     this.db.run(SYNC_ENTITY_HEADS_DDL);
     this.widenSyncKindCheck('sync_entity_heads', SYNC_ENTITY_HEADS_DDL);
     this.db.run(SYNC_CONTENT_OUTBOX_DDL);

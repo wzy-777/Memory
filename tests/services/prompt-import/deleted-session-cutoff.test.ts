@@ -64,21 +64,18 @@ for (const resumed of [false, true]) {
         timestamp: new Date(prompt.at).toISOString(), origin: { kind: 'human' }, promptSource: 'typed',
         entrypoint: 'cli', cwd: '/deleted-history', sessionId: SESSION, isSidechain: false,
       })).join('\n'));
-      const extracted: string[][] = [];
       const scan = new SetupScan({ getStore: () => store, now: () => CUTOFF + 86_400_000,
         scanOptions: { homeDirectory: directory, agents: ['claude-code'], resolveProject: () => 'deleted-history' },
         detectAgents: async () => [] });
-      scan.setExtractor(async ownerPrompts => { extracted.push(ownerPrompts.map(prompt => prompt.text)); });
+      scan.setLocalExtractor(async () => true);
       scan.start();
       const state = await scan.finished();
-      if (state.phase === 'awaiting-consent') await scan.confirmUpload(true);
       expect(store.db.prepare('SELECT prompt_text FROM user_prompts ORDER BY id').all())
         .toEqual(resumed ? [{ prompt_text: 'New resumed ask' }] : []);
       expect(state.added).toBe(0);
-      expect(extracted).toEqual([resumed ? ['New resumed ask'] : []]);
       expect(state.recentPrompts.map(prompt => prompt.text)).toEqual(resumed ? ['New resumed ask'] : []);
       expect(state.agents.find(agent => agent.id === 'claude-code')?.prompts).toBe(resumed ? 1 : 0);
-      if (!resumed) expect(state.phase).toBe('done');
+      expect(state.phase).toBe('done');
     });
   });
 }

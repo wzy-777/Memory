@@ -244,7 +244,7 @@ export function writeRoute(url: URL, view: RoutePlace): URL {
 }
 
 /**
- * The bar's place each page sits under, which the bar marks. Workspace and Machine and sync sit under the bar's "…"
+ * The bar's place each page sits under, which the bar marks. Workspace sits under the bar's "…"
  * and Find work under its own Find work link, which mark themselves (components/app-bar.tsx), so no place is marked
  * there. Suggested and Past focus are Focus areas' tabs, and Build story is reached from Past focus (design pass Phase 7).
  */
@@ -260,7 +260,6 @@ const PLACE_OF_SECTION: Record<Section, MyWorkPlaceId | null> = {
   workspace: null,
   machine: null,
   find: null,
-  teambrain: null,
 }
 
 /**
@@ -328,7 +327,6 @@ export const createViewSlice = (environment: StoreEnvironment): SliceCreator<Vie
       rulesTab: route.rulesTab,
       rulesWords: route.rulesWords,
       scrollAsk: openingScroll ? scrollAsk(openingScroll) : null,
-      workspace: { mode: 'home', team: false, connected: false },
       showSpec: false,
       // The choice saved for My Work and Memory (src/ui/theme-choice.ts), else the system; `?theme=` sits beside it.
       theme: savedThemeChoice(environment.storage ?? undefined),
@@ -509,7 +507,6 @@ export const createViewSlice = (environment: StoreEnvironment): SliceCreator<Vie
       environment.sendUsage(usageReport(page === 'setup' ? 'setup' : section, null))
     },
 
-    setWorkspace: (change) => set((state) => { Object.assign(state.view.workspace, change) }),
     setShowSpec: (showSpec) => set((state) => { state.view.showSpec = showSpec }),
     setTheme: (theme) => {
       // `?theme=` only starts a visit (G8). A choice made in the menu is saved, so the address stops overriding it;

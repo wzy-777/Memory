@@ -38,7 +38,6 @@
     dialog = el('details'),
     notes = el('notes');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let dismissed = false;
 
   // Keep the tool comparison local. The card projection below deliberately
   // receives no tool labels, account status or usage by application.
@@ -114,15 +113,11 @@
     film = makeFilm(project(v), el('mark'), el('word'), discovery?.film);
     deck.append(...film.cards);
     const summary = [plural(v.total, 'memory', 'memories'), plural(v.active, 'active day'), plural(v.sessions, 'session')].join(' · ');
-    const trial = !dismissed && !data.sample && ['offer', 'options'].includes(data.cloud);
-    const cloud = dismissed ? '' : cloudJourney(data.cloud, data.sample, v.tools, data.fromPanel);
     story.innerHTML = `<div class="label mono">${data.sample ? 'SAMPLE · ' : ''}Year in Review /2026</div>
     <h1>I remember.</h1>
     <p class="score">${score()}</p>
     <p class="identity">${discovery?.detail ?? '<strong>' + v.story.label + '.</strong> ' + v.story.proof}</p>
-    ${trial ? cloud : ''}
-    <div class="actions recap-actions">${action('export', 'Share My Card', trial ? 'secondary' : 'primary')}</div>
-    ${trial ? '' : cloud}`;
+    <div class="actions recap-actions">${action('export', 'Share My Card', 'primary')}</div>`;
     const row = story.querySelector('.recap-actions');
     row.querySelector('button').setAttribute('aria-haspopup', 'dialog');
     if (!data.sample && data.post && Date.now() < data.postExpiry) {
@@ -131,7 +126,7 @@
       thanks.textContent = 'Claude-Mem is open source. If it helped you this year, a repost helps another builder find it. 🧡';
       row.before(thanks);
       const support = document.createElement('a');
-      support.className = 'action support-post ' + (trial ? 'secondary' : 'primary');
+      support.className = 'action support-post primary';
       support.textContent = 'Repost on X ↗';
       support.href = data.post;
       support.target = '_blank';
@@ -162,9 +157,8 @@
     clearTimeout(expiry);
   }
   function recheckReveal(event) {
-    // The deck and Cloud Sync button may intersect while their entrance
-    // animations still have zero opacity. Opacity changes alone don't
-    // trigger IntersectionObserver.
+    // The deck may intersect while its entrance animation still has zero
+    // opacity. Opacity changes alone don't trigger IntersectionObserver.
     if (event.animationName === 'reveal') watchRecap();
   }
   function canReport() {
@@ -193,7 +187,6 @@
     else if (!stage.hidden) {
       watch(stage.querySelector('.score'), 'recap_opened');
       watch(stage.querySelector('#deck canvas'), 'cards_seen');
-      watch(stage.querySelector('[data-cloud="handoff"]'), 'cloud_cta_seen');
     }
     if (!targets.size) return;
     const observer = exposure = new IntersectionObserver(entries => {
@@ -205,7 +198,6 @@
           const name = targets.get(target);
           if (name === 'cards_seen') countAction('recap_opened');
           countAction(name);
-          if (name === 'cloud_cta_seen' && data.cloud === 'offer') countAction('trial_offer_seen');
           observer.unobserve(target);
         }
         if ([...targets.values()].every(name => reported.has(name))) stopWatching();
@@ -302,19 +294,6 @@
 
   stage.addEventListener('click', (event) => {
     if (event.target.closest('.support-post')) countAction('support_x');
-    if (event.target.closest('[data-cloud="handoff"]')) {
-      countAction('cloud_clicked');
-      if (data.cloud === 'offer') countAction('trial_offer_clicked');
-    }
-    if (event.target.closest('[data-cloud="decline"]')) {
-      dismissed = true;
-      el('story').querySelector('.carry').remove();
-      watchRecap();
-      const row = el('story').querySelector('.recap-actions');
-      for (const item of row.children) item.classList.replace('secondary', 'primary');
-      row.querySelector('button').focus({ preventScroll: true });
-      return;
-    }
     if (event.target.closest('[data-action=export]')) {
       openExport();
       countAction('picker_opened');

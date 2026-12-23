@@ -10,8 +10,7 @@
  * claude-mem's worker. Absolute paths are baked per Rule B (install-paths.ts).
  *
  * No PreToolUse rule: Devin's PreToolUse output can rewrite tool input
- * (`updatedInput`) and approve calls; see #5085 for what a stray PreToolUse
- * registration did on Antigravity.
+ * (`updatedInput`) and approve calls; see #5085.
  */
 import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { homedir } from 'os';

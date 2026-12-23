@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from 'react';
 import { useI18n, interpolate } from '../i18n';
 import { Header, PlaceBottomBar } from './components/Header';
-import { TimelineGift, useTimelineGiftDismissal } from './components/TimelineGift';
 import { Feed, type FeedEmptyHint } from './components/Feed';
 import { CategoryFilter } from './components/CategoryFilter';
 import { ProjectPicker } from './components/ProjectPicker';
@@ -92,7 +91,6 @@ export function App() {
   const clearSearch = useCallback(() => setTimelineQuery(''), []);
   // "Show welcome card" in the bar's menu brought the panel back: it takes focus, so it is seen wherever the page was.
   const [welcomeFocus, setWelcomeFocus] = useState(false);
-  const timelineGift = useTimelineGiftDismissal();
   const [showLatestRefresh, setShowLatestRefresh] = useState(false);
   const [feedRefreshNotice, setFeedRefreshNotice] = useState<string | null>(null);
   const handledDeletionsRef = useRef(new Set<string>());
@@ -141,7 +139,7 @@ export function App() {
   const feedVersion = feedVisit.version;
 
   const catalog = useSessionCatalog();
-  const { observations, summaries, prompts, projects, isProcessing, isConnected, syncStatus, removeLiveItem, removeLiveSession,
+  const { observations, summaries, prompts, projects, isProcessing, isConnected, removeLiveItem, removeLiveSession,
     captureLiveVersion, clearLiveThrough, refreshProjects, streamSupportsMemorySearch } = useSSE({
     onItemDeleted: removeDeletedItem,
     onSessionDeleted: removeDeletedSession,
@@ -359,11 +357,6 @@ export function App() {
   const timelineFiltered = !!searchUrl || timelineKinds.size > 0 || searchQuery !== '' || searchToolErrorsOnly;
   const loadedQuery = supportsMemorySearch ? '' : timelineQuery;
   const loadedFiltered = timelineKinds.size > 0 || loadedQuery.trim() !== '';
-  const plan = settings.CLAUDE_MEM_PRO_PLAN?.trim() || 'none';
-  const showTimelineGift = route.view === 'timeline' && !currentFilter && !timelineFiltered
-    && !timelineGift.dismissed && settingsLoaded && plan === 'none'
-    && !settings.CLAUDE_MEM_TEAMBRAIN_URL?.trim() && !settings.CLAUDE_MEM_CLOUD_SYNC_HUB_URL?.trim()
-    && syncStatus.state === 'unconfigured';
   // The kinds and the search. The feed applies them after folding prompt repeats over the whole timeline (G2), so
   // "<n> times in a row" stays true under a search; the counts below are the memories that match.
   const timelineMatches = useMemo(() => loadedFiltered
@@ -599,10 +592,6 @@ export function App() {
       {notices}
     </>
   );
-  const gift = showTimelineGift && <TimelineGift onDismiss={() => {
-    timelineGift.dismiss();
-    timelineSearchRef.current?.focus({ preventScroll: true });
-  }} />;
   const timelineHeader = (
     <>
       {tabs}
@@ -613,7 +602,6 @@ export function App() {
           timelineSearchRef.current?.focus({ preventScroll: true });
         }} />
       )}
-      {!supportsMemorySearch && gift}
       <div className="mem-toolbar">
         <MemorySearchInput supported={supportsMemorySearch} inputRef={timelineSearchRef} query={timelineQuery}
           onChange={setTimelineQuery} onClear={clearSearch} />
@@ -636,7 +624,6 @@ export function App() {
           />
         )}
       </div>
-      {supportsMemorySearch && gift}
       {/* Under a search or a type: how many loaded memories match, and that older ones are not looked at yet. */}
       {loadedFiltered && !searchUrl && (
         <p className="mem-meta mem-find-note" role="status">
@@ -779,8 +766,6 @@ export function App() {
           if (route.view === 'timeline') showWelcome();
           else settingsDraft.requestLeave(timelineHash(), showWelcome);
         }}
-        showProTrialLink={route.view !== 'timeline'}
-        showTeamBrainLink={settingsLoaded && !settings.CLAUDE_MEM_TEAMBRAIN_URL?.trim()}
       />
 
       <ErrorBoundary resetKey={contentKey}>

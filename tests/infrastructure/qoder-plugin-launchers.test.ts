@@ -204,7 +204,7 @@ describe('hook disabled-plugin gate', () => {
   });
 
   for (const entry of ['services/worker-service.ts', 'cli/hook-entry.ts']) {
-    it.each(['claude-code', 'claude', 'codex', 'antigravity-cli', 'cursor', 'gemini'])(
+    it.each(['claude-code', 'claude', 'codex', 'gemini'])(
       `${entry} applies the Claude Code toggle to the right host (%s)`, platform => {
         const result = runBareHookCommand({}, platform, entry);
         const disabled = platform === 'claude-code' || platform === 'claude';

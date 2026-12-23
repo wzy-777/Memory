@@ -116,8 +116,6 @@ function sendJsonWithoutCacheValidators(res: Response, status: number, body: unk
 export class MediaRoutes extends BaseRouteHandler {
   constructor(
     private readonly getStore: () => Pick<MediaStore, 'getMetadata' | 'readVariant' | 'ownerSourceDetails'>,
-    /** Lazily downloads and verifies a second-device replica before any read. */
-    private readonly resolveReplica: (id: string) => Promise<void> = async () => {},
   ) { super(); }
 
   setupRoutes(app: express.Application): void {
@@ -144,7 +142,6 @@ export class MediaRoutes extends BaseRouteHandler {
   // use the bounded error response below, never BaseRouteHandler's raw error.
   private getMetadata = this.wrapHandler(async (req, res): Promise<void> => {
     const id = assertMediaId(req.params.id);
-    await this.resolveReplica(id);
     // Generic metadata never reads provenance: polls stay cheap and a bad
     // provenance row cannot break readiness. Source details are /details only.
     const metadata = this.getStore().getMetadata(id);
@@ -157,21 +154,10 @@ export class MediaRoutes extends BaseRouteHandler {
    * MEDIA_STATUS_MAX_IDS) answers `{ attachments: [{ id, state }] }`. Reason it
    * exists: My Work's first paint can hold dozens of cards with four
    * thumbnails each, and one GET /api/media/:id per image would queue that many
-   * requests before any image shows. Like that route, it first resolves
-   * second-device replicas, so a hosted viewer's thumbnails become ready.
+   * requests before any image shows.
    */
   private getStatus = this.wrapHandler(async (req, res): Promise<void> => {
     const ids = statusIds(req.query.ids);
-    await Promise.all(ids.map(async id => {
-      try {
-        await this.resolveReplica(id);
-      } catch (error) {
-        // The replica stays a placeholder and reads as pending; the gallery
-        // rechecks on its bounded schedule. Only the bounded code is logged.
-        const code = error instanceof MediaError ? error.code : 'storage_unavailable';
-        if (code !== 'media_not_ready') logger.warn('HTTP', 'Media replica resolution failed', { code });
-      }
-    }));
     const store = this.getStore();
     const attachments = ids.map(id => {
       try {
@@ -206,7 +192,6 @@ export class MediaRoutes extends BaseRouteHandler {
     const id = assertMediaId(req.params.id);
     const variant = req.params.variant;
     if (variant !== 'viewer' && variant !== 'llm') throw new MediaError('invalid_manifest');
-    await this.resolveReplica(id);
     const store = this.getStore();
     const metadata = store.getMetadata(id);
     if (metadata.id !== id || metadata.state === 'deleted') throw new MediaError('media_not_found');

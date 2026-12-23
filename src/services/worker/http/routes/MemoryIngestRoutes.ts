@@ -125,7 +125,6 @@ export class MemoryIngestRoutes extends BaseRouteHandler {
     });
 
     // Every local write nudges cloud sync, as /api/memory/save does.
-    if (report.stored > 0) this.dbManager.getCloudSync()?.notify();
 
     res.json(report);
   }

@@ -427,4 +427,7 @@ export const setupPtBr: Record<string, string> = {
   "Work & evidence": "Trabalho e evidências",
   "Find a focus area…": "Buscar uma área de foco…",
   "No focus areas match your search.": "Nenhuma área de foco corresponde à busca.",
+  'Choose where your memory lives': 'Escolha onde sua memória fica armazenada',
+  'Choose where to store your memory': 'Escolha onde armazenar sua memória',
+  'Saves on this computer.': 'Salvo neste computador.',
 };

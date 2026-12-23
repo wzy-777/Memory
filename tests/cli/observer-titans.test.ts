@@ -71,7 +71,6 @@ test('help and invalid or ambiguous spend options never contact the worker', asy
   const help = await run(['--help']);
   expect(help.code).toBe(0);
   expect(help.out).toContain('may incur charges');
-  expect(help.out).toContain('Cloud Sync');
   for (const args of [
     ['--apply', '--max-paid-sends', String(HARD_CAP_RECOVERY_MAX_PAID_SENDS + 1)],
     ['--max-paid-sends=5'], ['--model=local'], ['--limit=5'], ['--apply', '--limit', '0'],

@@ -36,7 +36,7 @@ const EXCLUDED_FOLDERS = ['components/ui', 'components/aceternity', 'components/
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) return EXCLUDED_FOLDERS.includes(relative(MY_WORK_SOURCE, path)) ? [] : sourceFiles(path);
+    if (entry.isDirectory()) return EXCLUDED_FOLDERS.includes(relative(MY_WORK_SOURCE, path).replaceAll('\\', '/')) ? [] : sourceFiles(path);
     return /\.tsx$/.test(entry.name) && !entry.name.includes('.test.') ? [path] : [];
   });
 }
@@ -58,7 +58,7 @@ function rawButtonCount(path: string): number {
 
 it('My Work pages and components add no raw <button> or <motion.button> tags (G14)', () => {
   const perFile = SCANNED_FOLDERS.flatMap((folder) => sourceFiles(join(MY_WORK_SOURCE, folder)))
-    .map((path) => ({ file: relative(MY_WORK_SOURCE, path), count: rawButtonCount(path) }))
+    .map((path) => ({ file: relative(MY_WORK_SOURCE, path).replaceAll('\\', '/'), count: rawButtonCount(path) }))
     .filter(({ count }) => count > 0);
   const total = perFile.reduce((sum, { count }) => sum + count, 0);
   // On failure the files with raw tags are listed, so the new one is easy to find.

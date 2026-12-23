@@ -24,7 +24,7 @@ describe('claudePluginToggleApplies', () => {
   it('applies to Claude hooks only', () => {
     expect(claudePluginToggleApplies(['hook', 'claude-code', 'context'], {})).toBe(true);
     expect(claudePluginToggleApplies(['hook', 'claude', 'context'], {})).toBe(true);
-    for (const platform of ['codex', 'antigravity-cli', 'cursor', 'gemini']) {
+    for (const platform of ['codex', 'devin', 'gemini']) {
       expect(claudePluginToggleApplies(['hook', platform, 'context'], claudePluginHook)).toBe(false);
     }
     expect(claudePluginToggleApplies(['hook', 'claude-code', 'context'], { CLAUDE_MEM_QODER_HOOK: '1' })).toBe(false);

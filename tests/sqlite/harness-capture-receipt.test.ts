@@ -41,9 +41,8 @@ describe('readHarnessCaptureReceipt', () => {
     expect(readHarnessCaptureReceipt(db, 'demo', 'devin', 100)).toEqual(missing);
   });
 
-  test('attributes Grok Bot and Hermes capture to named telemetry buckets', () => {
+  test('attributes Grok Bot capture to a named telemetry bucket', () => {
     expect(workStatePlatform('grok-bot')).toBe('grok-bot');
-    expect(workStatePlatform('hermes')).toBe('hermes');
     expect(workStatePlatform('unrecognized')).toBe('other');
   });
 });

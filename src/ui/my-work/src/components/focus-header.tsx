@@ -2,10 +2,10 @@ import { displayTime } from '@/lib/display-time'
 // A focus area page's parts (pages/focus-area.tsx; design pass Phase 8, Codex D04 and D05, Claude D07 to D10): the
 // breadcrumb from Focus areas, the asks nobody has started ("Not started", each with the day asked and Copy prompt), and
 // the page's foot: "About this area" (why it is here, how often and when it was asked, what shipped, what belongs in
-// it, sharing) and "Area options" (Rename, Edit goal, Move up and down, Merge into, Share, Mark done or Back in focus).
+// it) and "Area options" (Rename, Edit goal, Move up and down, Merge into, Mark done or Back in focus).
 // Quotes, the owner's words with their times, are shared with Past focus and Suggested.
 import { useId, useState, type ReactNode } from 'react'
-import { AlignLeftIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, CircleHelpIcon, CopyIcon, Link2Icon, MergeIcon, MoreHorizontalIcon, PencilIcon } from 'lucide-react'
+import { AlignLeftIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, CircleHelpIcon, CopyIcon, MergeIcon, MoreHorizontalIcon, PencilIcon } from 'lucide-react'
 import { interpolate, useI18n } from '@/lib/i18n'
 import { InlineCitationQuote } from '@/components/ai-elements/inline-citation'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
@@ -22,12 +22,10 @@ import { myWorkPlace } from '../../../app-places'
 import { formatPromptDay, formatPromptTime } from '@/lib/prompt-time'
 import { AreaEditDialog, type AreaEdit, type FocusChanges } from './focus-changes'
 import { describeFocusChange } from './focus-change-message'
-import { ShareFocusDialog, SharingFold } from './share-focus'
 import { FailureDetails } from './bits'
 import { PANEL_SURFACE_CLASS_NAME } from './panel'
 import { SaveButton } from './save-button'
 import { ShowMoreRows } from './request-rows'
-import { canShareArea } from '@/live/to-shared-focus'
 import { askWords } from '@/live/area-page'
 
 /**
@@ -160,14 +158,14 @@ export function NotStartedAsks({ asks }: { asks: FocusAsk[] }) {
 const FOOT_BUTTON_CLASS_NAME = 'h-auto gap-1.5 px-1 text-sm md:not-pointer-coarse:min-h-9'
 
 /**
- * Rename, Edit goal, Move up / down (the owner's saved order), Merge into…, Share…, then Mark done on its own, last
+ * Rename, Edit goal, Move up / down (the owner's saved order), Merge into…, then Mark done on its own, last
  * (c-focus-header-area-menu): rows under small labels, Move up and Move down saying where the area sits in the saved
  * order ("2 of 23"), Rename and Edit goal with their own marks, and Mark done with a line saying where the area goes
  * and, where the change bar can undo it (the Undo the bar offers, focus-change-message.ts), that it can be undone right
  * after. Done, Move up and Move down save at once; the change bar above the page then shows the change with its Undo.
  * Opened from "Area options" on the page's foot (Codex D04).
  */
-function AreaMenu({ area, changes, onEdit, onShare }: { area: FocusArea; changes: FocusChanges; onEdit: (edit: AreaEdit) => void; onShare: () => void }) {
+function AreaMenu({ area, changes, onEdit }: { area: FocusArea; changes: FocusChanges; onEdit: (edit: AreaEdit) => void }) {
   const { t } = useI18n()
   const { focusAreas, requests } = useWorkModel()
   // The owner's order covers kept areas only (the worker refuses anything else), all of them at once, as Focus areas lists them.
@@ -203,7 +201,6 @@ function AreaMenu({ area, changes, onEdit, onShare }: { area: FocusArea; changes
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('Organise')}</DropdownMenuLabel>
           <DropdownMenuItem onSelect={() => onEdit({ kind: 'merge', area })}><MergeIcon />{t('Merge into…')}</DropdownMenuItem>
-          {canShareArea(area) && <DropdownMenuItem onSelect={onShare}><Link2Icon />{t('Share…')}</DropdownMenuItem>}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -238,9 +235,9 @@ function AboutPart({ heading, children }: { heading: string; children: ReactNode
 /**
  * "About this area" opened (Codex's `about-viewer`): why the area is here (the owner's words with their times, or for an
  * area with none the router's evidence, a line each), what belongs in it as the router recorded it, how often and when
- * it was asked and how many of its open requests shipped, and its sharing. Each part shows only when it is recorded.
+ * it was asked and how many of its open requests shipped. Each part shows only when it is recorded.
  */
-function AboutArea({ area, shipped, onOpenSharing }: { area: FocusArea; shipped: number; onOpenSharing: () => void }) {
+function AboutArea({ area, shipped }: { area: FocusArea; shipped: number }) {
   const { t } = useI18n()
   const lines = area.quotes.length === 0 && area.evidence ? evidenceLines(area.evidence) : []
   const asked = area.timesAsked !== null && area.latestAt
@@ -266,7 +263,6 @@ function AboutArea({ area, shipped, onOpenSharing }: { area: FocusArea; shipped:
           {asked && <span>{asked}</span>}
           <span>{interpolate(t('{count} shipped'), { count: shipped })}</span>
         </p>
-        {canShareArea(area) && <SharingFold focusAreaId={area.id} onOpenSharing={onOpenSharing} />}
       </div>
     </Req>
   )
@@ -274,13 +270,12 @@ function AboutArea({ area, shipped, onOpenSharing }: { area: FocusArea; shipped:
 
 /**
  * The page's foot (Codex's `.quietlinks`): "About this area", which opens what the area's header used to hold in place
- * under it, and "Area options", the area's menu. The dialogs they open (Rename, Edit goal, Merge, Share) live here.
+ * under it, and "Area options", the area's menu. The dialogs they open (Rename, Edit goal, Merge) live here.
  * `about={false}`: an area with no requests shows its options only (Codex's `focus-empty`).
  */
 export function AreaFoot({ area, shipped, changes, about = true }: { area: FocusArea; shipped: number; changes: FocusChanges; about?: boolean }) {
   const { t } = useI18n()
   const [edit, setEdit] = useState<AreaEdit | null>(null)
-  const [sharing, setSharing] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const aboutId = useId()
   return (
@@ -292,12 +287,11 @@ export function AreaFoot({ area, shipped, changes, about = true }: { area: Focus
               <Button variant="link" size="sm" aria-controls={aboutId} data-about-trigger="" className={FOOT_BUTTON_CLASS_NAME}><CircleHelpIcon aria-hidden="true" />{t('About this area')}</Button>
             </CollapsibleTrigger>
           )}
-          <AreaMenu area={area} changes={changes} onEdit={setEdit} onShare={() => setSharing(true)} />
+          <AreaMenu area={area} changes={changes} onEdit={setEdit} />
         </nav>
-        {about && <CollapsibleContent id={aboutId}><AboutArea area={area} shipped={shipped} onOpenSharing={() => setSharing(true)} /></CollapsibleContent>}
+        {about && <CollapsibleContent id={aboutId}><AboutArea area={area} shipped={shipped} /></CollapsibleContent>}
       </Collapsible>
       <AreaEditDialog edit={edit} changes={changes} onClose={() => setEdit(null)} />
-      {canShareArea(area) && <ShareFocusDialog area={area} open={sharing} onOpenChange={setSharing} />}
     </Req>
   )
 }

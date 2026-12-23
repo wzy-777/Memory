@@ -90,7 +90,7 @@ After an import, search for a phrase from one of your memories in the viewer,
 or use `npx claude-mem search "a phrase you imported"`. Imported memories are
 saved for the default host (`claude`), so Claude Code's memory search finds
 them. To file them under another host, add `--platform <host>`, such as
-`--platform codex` or `--platform cursor`. Imported observations
+`--platform codex` or `--platform devin`. Imported observations
 retain the original source record, ID, timestamps, metadata, account label and
 source scope in their metadata. The Claude-Mem observation has a new local
 creation time; source timestamps remain provenance.
@@ -135,14 +135,6 @@ This is a one-way import, not ongoing synchronization or a graph migration.
   changing totals, incomplete pages, more records than the source's total and
   repeated cursors stop the run. Keep the source quiet during an import; the
   APIs do not provide a snapshot lock.
-- Each record must fit one cloud sync record, at most 256,000 bytes. The text
-  counts twice, because the original source record is kept as provenance,
-  beside the source metadata. That is about 126,000 characters of English
-  text, or about 42,000 of Chinese or Japanese. A larger record would be saved
-  on this computer but could never sync to cmem.ai or your other devices, so
-  the command refuses it before any write, whether or not you use cloud sync,
-  as 15.19.0's 100,000-character limit did. Split such a record at the source.
-  Text is never silently truncated by this command.
 - `--timeout-ms` sets the deadline, in milliseconds, for each source request and
   each save to the worker. Without it, a source request may take 60 seconds,
   the default of both vendors' own JavaScript clients, and a save uses the
@@ -153,7 +145,7 @@ This is a one-way import, not ongoing synchronization or a graph migration.
   file in the claude-mem data folder; only the worker writes there. No provider
   key is sent to the worker. The Postgres server's `/v1` API and hosted CMEM
   Pro MCP endpoint are not import destinations here.
-- Existing worker indexing, cloud sync and export settings still apply to
+- Existing worker indexing and export settings still apply to
   imported observations. This command performs no model calls.
 - No configuration is installed. To disconnect, remove the source key from
   your environment. Already imported memories remain until you delete them

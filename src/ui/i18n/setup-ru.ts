@@ -453,4 +453,7 @@ export const setupRu: Record<string, string> = {
   "Work & evidence": "Работа и доказательства",
   "Find a focus area…": "Найти фокусную область…",
   "No focus areas match your search.": "Фокусных областей по запросу нет.",
+  'Choose where your memory lives': 'Выберите, где хранить память',
+  'Choose where to store your memory': 'Выберите место хранения памяти',
+  'Saves on this computer.': 'Сохраняется на этом компьютере.',
 };

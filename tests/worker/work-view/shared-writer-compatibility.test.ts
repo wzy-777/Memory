@@ -105,25 +105,9 @@ test('the offline CLI persists directly to the local database without requiring 
   // A best-effort wake is now expected, but the rejected notification must
   // never make the local durable write depend on an HTTP acknowledgement.
   expect(httpCalls).toEqual([{ method: 'POST', path: '/api/work-view/shared-ledger/wake', body: { committed: true, rulesChanged: true } }]);
-  const settings = JSON.parse(readFileSync(join(f.directory, 'settings.json'), 'utf8'));
-  const deviceId = settings.env?.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID ?? settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID;
-  expect(deviceId).toBeTruthy();
-  expect(readSharedRecords(f.store.db, { deviceId }).records.get(sharedRecordKey('story', 'current'))?.value).toMatchObject({ narrative: 'Saved without the worker' });
+  const identity = f.store.db.query("SELECT device_id FROM local_work_view_identity WHERE singleton = 1").get() as { device_id?: string } | null;
+  expect(identity?.device_id).toBeTruthy();
+  expect(readSharedRecords(f.store.db, { deviceId: identity!.device_id! }).records.get(sharedRecordKey('story', 'current'))?.value).toMatchObject({ narrative: 'Saved without the worker' });
   expect(f.store.getWorkStateEntries(['__my_work__'])).toEqual([]);
 }, 10_000);
 
-test('a disabled CLI preserves legacy file writes without authoring shared records or metadata', async () => {
-  const f = fixture();
-  const input = join(f.directory, 'story-input.json');
-  writeFileSync(input, JSON.stringify({ narrative: 'Legacy file only', preferences: [] }));
-  const child = Bun.spawn([process.execPath, resolve('src/services/work-view/request-groups-cli.mjs'), 'record-story', input], {
-    env: { ...process.env, CLAUDE_MEM_DATA_DIR: f.directory, CLAUDE_MEM_WORK_VIEW_SHARED_STATE: 'false' }, stdout: 'pipe', stderr: 'pipe',
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  expect(exitCode, stderr).toBe(0);
-  expect(JSON.parse(stdout)).toMatchObject({ recorded: 'story' });
-  expect(JSON.parse(readFileSync(join(f.ledger, 'story.json'), 'utf8'))).toMatchObject({ narrative: 'Legacy file only' });
-  expect(read(f).records.size).toBe(0);
-  expect(f.store.db.query('SELECT * FROM my_work_file_state').all()).toEqual([]);
-  expect(f.store.db.query("SELECT name FROM sqlite_master WHERE name='local_work_view_identity'").all()).toEqual([]);
-}, 10_000);

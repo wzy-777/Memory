@@ -21,13 +21,9 @@ const SCANNED_DIRECTORIES = [
   'src',
   'tests',
   'integrations',
-  'services',
   'examples',
-  'openclaw',
   'cowork',
   'dsh',
-  'omp',
-  'ods',
 ];
 const SKIPPED_DIRECTORY_NAMES = new Set(['node_modules', 'dist', 'build']);
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']);

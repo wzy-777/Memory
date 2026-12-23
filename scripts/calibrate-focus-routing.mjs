@@ -69,7 +69,9 @@ export function scoreCutoff(pairs, picks, cutoff, askable) {
 
 async function main(database, { databasePath, dataDir, settings, dryRun }) {
   const rows = database.prepare('SELECT * FROM work_state_entries WHERE list_name = ?').all(MY_FOCUS_LIST);
-  const state = reduceWorkState(rows, { localDeviceId: settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID ?? '' });
+  let localDeviceId = '';
+  try { localDeviceId = database.prepare('SELECT device_id FROM local_work_view_identity WHERE singleton = 1').get()?.device_id ?? ''; } catch { /* no local identity yet */ }
+  const state = reduceWorkState(rows, { localDeviceId });
   const focus = buildFocusAreas(state);
   const kept = focus.focusAreas.filter((area) => area.status === 'kept' && !area.mergedInto);
   const placements = rows.map((row) => JSON.parse(row.fields)).filter((fields) => String(fields.task ?? '').startsWith('Placement: '));

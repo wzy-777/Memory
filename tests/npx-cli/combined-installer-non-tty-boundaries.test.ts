@@ -28,7 +28,7 @@ if (process.env.CLAUDE_MEM_INSTALLER_FIXTURE_CHILD !== import.meta.path) {
 const fixture = mkdtempSync(join(tmpdir(), 'cmem-combined-install-non-tty-'));
 const keys = [
   'CLAUDE_MEM_DATA_DIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_MEM_ENV_FILE',
-  'PI_CODING_AGENT_DIR', 'DSH_HOME', 'PATH', 'CLAUDE_MEM_SERVER_DATABASE_URL',
+  'DSH_HOME', 'PATH', 'CLAUDE_MEM_SERVER_DATABASE_URL',
   'CLAUDE_MEM_OPENROUTER_API_KEY', 'CLAUDE_MEM_OPENROUTER_API_KEYS',
   'CLAUDE_MEM_OPENROUTER_BASE_URL', 'CLAUDE_MEM_GEMINI_API_KEY', 'CLAUDE_MEM_GEMINI_API_KEYS',
   'DO_NOT_TRACK', 'OPENCODE_CONFIG_DIR',
@@ -48,12 +48,11 @@ mkdirSync(bin, { recursive: true });
 process.env.CLAUDE_MEM_DATA_DIR = data;
 process.env.CLAUDE_CONFIG_DIR = join(fixture, 'claude');
 process.env.CLAUDE_MEM_ENV_FILE = join(data, '.env');
-process.env.PI_CODING_AGENT_DIR = join(fixture, 'pi');
 process.env.DSH_HOME = join(fixture, 'dsh');
 process.env.PATH = bin + (process.platform === 'win32' ? ';' : ':')
   + (process.platform === 'win32' ? previous.PATH : '/usr/bin:/bin');
 process.env.CLAUDE_MEM_SERVER_DATABASE_URL = 'postgresql://owned-test.invalid/never-contacted';
-for (const key of keys.slice(7)) delete process.env[key];
+for (const key of keys.slice(6)) delete process.env[key];
 process.env.DO_NOT_TRACK = '1';
 const openCodeDir = join(fixture, 'opencode');
 process.env.OPENCODE_CONFIG_DIR = openCodeDir;
@@ -146,15 +145,12 @@ mock.module('../../src/services/hooks/server-bootstrap.js', () => ({
   revokeServerApiKey: async () => { throw new Error('Unexpected server-key revocation'); },
   persistServerSettings: () => { keyPersistenceCalls++; return true; },
 }));
-mock.module('../../src/services/integrations/PiInstaller.js', () => ({
-  installPiExtension: () => {
+mock.module('../../src/services/integrations/DeepSeekHarnessInstaller.js', () => ({
+  installDeepSeekHarness: async () => {
     integrationCalls++;
     if (allowInstall) return 0;
-    throw new Error('Unexpected Pi install');
+    throw new Error('Unexpected DSH install');
   },
-}));
-mock.module('../../src/services/integrations/DeepSeekHarnessInstaller.js', () => ({
-  installDeepSeekHarness: async () => { integrationCalls++; throw new Error('Unexpected DSH install'); },
 }));
 const http = spyOn(globalThis, 'fetch').mockImplementation(async () => {
   httpCalls++;
@@ -209,7 +205,7 @@ afterAll(() => {
 });
 
 describe('non-TTY public installer refusal before personal provider getters', () => {
-  for (const ide of ['pi', 'pi-mono', 'dsh', 'deepseek-harness']) {
+  for (const ide of ['dsh', 'deepseek-harness']) {
     for (const requestedRuntime of ['server', 'server-beta'] as const) {
       for (const provider of ['openrouter', 'gemini'] as const) {
         it('refuses ' + ide + '/' + requestedRuntime + '/' + provider + ' before provider/settings loading', async () => {
@@ -223,7 +219,7 @@ describe('non-TTY public installer refusal before personal provider getters', ()
             serverUrl: 'https://never.example.invalid', noAutoStart: true,
           })).rejects.toThrow('EXIT_1');
           expect(exit).toHaveBeenCalledWith(1);
-          expect(lines.join('\n')).toContain('require --runtime worker');
+          expect(lines.join('\n')).toContain('requires --runtime worker');
           expect(loadSettings).not.toHaveBeenCalled();
           expect(readFileSync(settingsPath)).toEqual(original);
           expect(statSync(settingsPath).mode & 0o7777).toBe(provisionedMode);
@@ -239,7 +235,7 @@ describe('non-TTY public installer refusal before personal provider getters', ()
 
 it('keeps a persisted OpenRouter account without making an OAuth request', async () => {
   allowInstall = true;
-  await runInstallCommand({ ide: 'pi', runtime: 'worker', noAutoStart: true });
+  await runInstallCommand({ ide: 'dsh', runtime: 'worker', noAutoStart: true });
   expect(process.stdin.isTTY).toBe(false);
   expect(runtimeTaskCalls).toBe(1);
   expect(integrationCalls).toBe(1);

@@ -114,7 +114,7 @@ const TOTAL = 150;
     await until(`!!${card(1)}?.querySelector('.card-delete-error[role="alert"]')`, 'The refusal was not shown on the row that scrolled away');
     await page.evaluate(`document.querySelector('.mem-feed').scrollTop = 0`);
     await page.settle();
-    expect(await page.evaluate(`${card(1)}.querySelector('.card-delete-error').textContent`)).toContain('cloud sync is unavailable');
+    expect(await page.evaluate(`${card(1)}.querySelector('.card-delete-error').textContent`)).toContain('HTTP 503');
     expect(await page.evaluate(`${card(1)}.querySelector('.mem-row-title').textContent`)).toBe('Observation 1');
 
     // Escape while the delete runs stops waiting for it; the row says what that means.

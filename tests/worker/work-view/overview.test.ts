@@ -10,7 +10,6 @@ import { expandWorkViewOverview } from '../../../src/ui/my-work/src/live/work-vi
 import { mergeRequestDetail } from '../../../src/ui/my-work/src/live/request-detail-state.js';
 import type { Request as WorkRequest } from '../../../src/ui/my-work/src/data.js';
 import type { WorkViewSnapshot } from '../../../src/services/work-view/data-source.mjs';
-import { composeViewerSyncStatus } from '../../../src/shared/viewer-sync-status.js';
 
 const fixture = () => JSON.parse(readFileSync(new URL('../../../src/ui/my-work/test-fixtures/work-view-snapshot.trimmed.json', import.meta.url), 'utf8')) as WorkViewSnapshot;
 
@@ -158,15 +157,6 @@ describe('compact work view transport', () => {
 
   it('keeps real shared review enrichment and suggestion action versions within the 140-request budget', () => {
     const snapshot = largeSnapshot();
-    snapshot.sharedState = { enabled: true, complete: false, pendingLocalMaterialization: true };
-    snapshot.sync = composeViewerSyncStatus({ configured: true, pending: { observations: 1000 },
-      lastFlushAt: 1_793_491_200_001, lastError: null, authError: null,
-      quarantine: { count: 2 }, pullQuarantine: { count: 3 },
-      hub: { checkedAt: 1_793_491_200_001, reachable: true, epoch: '18446744073709551615', headSeq: '18446744073709551615', projectedSeq: '18446744073709551614' } },
-    { started: true, inFlight: true, suspended: false, authPaused: false, lastAttemptAt: 1_793_491_200_001,
-      lastSuccessAt: 1_793_491_200_001, lastError: null, nextRetryAt: 1_793_491_230_001,
-      epoch: '18446744073709551615', cursor: '18446744073709551613', mode: 'polling', realtimeAvailable: false, socketLive: false, caughtUp: false },
-    108_723, 1_793_491_200_002);
     const database = new Database(':memory:');
     const store = new SessionStore(database);
     try {
@@ -207,7 +197,6 @@ describe('compact work view transport', () => {
       const overview = workViewOverview(snapshot, 1_793_491_200_002);
       expect(overview.model.requestReadErrors).toEqual([]);
       expect(overview.model.requests).toHaveLength(140);
-      expect(overview.model.sharedState).toMatchObject({ complete: false, pendingLocalMaterialization: true });
       expect(Buffer.byteLength(JSON.stringify(overview))).toBeLessThanOrEqual(OVERVIEW_BUDGET_BYTES);
       const details = new Map(toWorkModel(snapshot as any, 1_793_491_200_002).requests.map(request => [request.id, request]));
       const expanded = new Map(expandWorkViewOverview(overview).requests.map(request => [request.id, request]));

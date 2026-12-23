@@ -974,7 +974,7 @@ export class ServerV1PostgresRoutes implements RouteHandler {
         contentSessionId: z.string().min(1).nullable().optional(),
         // Two sessions in the same team/project can share a contentSessionId across
         // platforms; without the scope the lookup picks whichever started last, so a
-        // Cursor memory can land on a Codex session. /v1/events already scopes this.
+        // Memory from another platform can land on an unrelated session. /v1/events already scopes this.
         platformSource: z.string().min(1).nullable().optional(),
         kind: z.string().min(1).optional(),
         content: z.string().min(1),

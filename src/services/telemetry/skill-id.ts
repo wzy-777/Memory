@@ -2,7 +2,7 @@
  * Closed-set skill identity for skill_invoked telemetry.
  *
  * First-party ids are pinned to plugin/skills/<name>/. Sibling copies of the
- * same skill (cursor / cowork / grok-bot mem-search) collapse to that one
+ * same skill (cowork / grok-bot mem-search) collapse to that one
  * id. Third-party names never leave the machine — they become skill_id other
  * with skill_source third_party.
  *
@@ -18,7 +18,6 @@ export const FIRST_PARTY_SKILL_IDS = [
   'build-and-release',
   'ccs-align',
   'childhood',
-  'cloud-sync',
   'codex-setup',
   'design-is',
   'do',

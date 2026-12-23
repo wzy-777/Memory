@@ -283,16 +283,3 @@ for (const language of ['en', 'zh-CN']) {
   });
 }
 
-// Phase 6 fix AP-L10: "Shared" and its comment count are one sentence, one key, in the Sharing row and on the mark; the
-// row joined two translations with a fixed " · " outside t().
-for (const language of ['en', 'zh-CN']) {
-  test(`a shared area's comment count is one sentence with "Shared" (${language})`, () => {
-    const commentsWords = (count: number) => count === 1 ? '1 comment' : `${count} comments`;
-    const row = pageMessage(new URL('share-focus.tsx', components), 'Shared · {comments}', { commentsWords, count: 2 }, language);
-    assert.equal(row, language === 'en' ? 'Shared · 2 comments' : '已分享 · 2 comments');
-    const source = readFileSync(new URL('share-focus.tsx', components), 'utf8');
-    // The mark says the same sentence around its count's own element (its accessible description).
-    assert.match(source, /sentenceWith\(t\('Shared · \{comments\}'\), 'comments',/);
-    assert.doesNotMatch(source, /\$\{t\('Shared'\)\} ·/);
-  });
-}

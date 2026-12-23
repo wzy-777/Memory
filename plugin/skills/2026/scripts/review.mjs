@@ -2,7 +2,6 @@ import profile from './profile.cjs';
 import announcement from './announcement.cjs';
 import stats from './stats-failures.json' with { type: 'json' };
 import { aggregate } from './summarize.mjs';
-import { JOURNEYS, CLOUD_VIEWS, cloudView, hasOwnReceipt } from './cloud.mjs';
 import { Database, constants } from 'bun:sqlite';
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -114,7 +113,7 @@ function recentRecords(sql) {
 
 // All times are measured in this device's calendar. endExclusive is a ceiling on event
 // timestamps, not a time-travel copy of data that may have been deleted or backfilled.
-export function readYear(databasePath, endExclusive = Date.now(), { titles = false, cloud = 'none', onEligible, onFailure } = {}) {
+export function readYear(databasePath, endExclusive = Date.now(), { titles = false, onEligible, onFailure } = {}) {
   if (!Number.isSafeInteger(endExclusive)) throw new ReviewError('Check the clock on this device.');
   const start = +new Date(YEAR, 0, 1),
     limit = +new Date(YEAR + 1, 0, 1),
@@ -181,13 +180,6 @@ export function readYear(databasePath, endExclusive = Date.now(), { titles = fal
     const getTitle = titles ? (id) => toTitle(selectTitle.get(id)?.title) : null;
     const result = aggregate(db.query(sql).iterate(...args), getTitle, stop);
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    let next = CLOUD_VIEWS.includes(cloud) ? cloud : 'none';
-    if (!result.views.standard.total) next = 'none';
-    if (next === 'synced') next = 'check'; // No caller may assert a receipt.
-    if (next !== 'none' && hasOwnReceipt(db)) {
-      // An old receipt with missing settings means reconnect, even on a fresh local setup.
-      next = next === 'check' ? 'synced' : 'connect';
-    }
     // The fallback bypasses SQLite's locking. Discard the entire snapshot
     // if the file moved or changed, or a writer opened it during the read.
     if (closedPath && (fs.realpathSync(databasePath) !== closedPath || closedFileStamp(closedPath) !== stamp))
@@ -196,7 +188,6 @@ export function readYear(databasePath, endExclusive = Date.now(), { titles = fal
       version: 'cmem-2026/1',
       year: YEAR,
       zone,
-      cloud: next,
       start: new Date(start).toISOString(),
       endExclusive: new Date(stop).toISOString(),
       closed: stop === limit,
@@ -224,12 +215,10 @@ function source(file) {
 }
 export function render(year, { sample = false, post = '', fromPanel = false } = {}) {
   const html = source('review.html'),
-    styles = source('theme.css') + '\n' + source('cloud.css'),
+    styles = source('theme.css'),
     code =
-      "'use strict';\nconst JOURNEYS=" +
-      JSON.stringify(JOURNEYS) +
-      ';\n' +
-      ['artwork.js', 'film.js', 'cloud.js', 'review.js'].map(source).join('\n').replace(/\r\n?/g, '\n');
+      "'use strict';\n" +
+      ['artwork.js', 'film.js', 'review.js'].map(source).join('\n').replace(/\r\n?/g, '\n');
   const sources = {
     // The HTML parser normalizes CRLF. Hash the normalized bundled script only.
     HASH: createHash('sha256').update(code).digest('base64'),
@@ -286,7 +275,7 @@ if (import.meta.main) {
     }
     const titles = process.argv.length === 3 && process.argv[2] === '--with-titles';
     const now = Date.now();
-    const data = readYear(join(root, 'claude-mem.db'), now, { titles, cloud: cloudView(root, now) });
+    const data = readYear(join(root, 'claude-mem.db'), now, { titles });
     const completed = data.views.standard.total > 0 && process.env.CMEM_REVIEW_NO_OPEN !== '1';
     const url = completed ? announcement.campaign() : '';
     let post = '';

@@ -29,7 +29,6 @@ Claude-mem has a single instrumentation path (`instrument()` in `src/services/te
 
 So a single source of truth produces both the rich local log and the minimal, privacy-preserving telemetry — they never drift, and the scrubbing only ever happens on the telemetry branch.
 
-**Note on session replay:** PostHog session replay is **not applicable** to claude-mem. Replay records a browser DOM session; claude-mem's only browser surface, the local My Work viewer, loads no PostHog browser SDK — it reports its usage counts (`work_view_opened`, `work_view_switched`, `work_view_hosted_plans_viewed`) to the worker, which sends them through the same client and whitelist as everything else — so there is nothing to replay and it is never enabled.
 
 ## What is collected
 
@@ -68,7 +67,7 @@ Every event property passes through a strict whitelist scrubber — any key not 
 | `locale` | `en-US` | Language tag |
 | `is_ci` | `false` | Whether running in CI |
 | `endpoint` | `by-file` | Which claude-mem search route — always one of our route names, never a query |
-| `ide` | `claude-code` | Installer IDE choice (the installer's own id list) or, on `observer_turn_rollup`, the observed session's platform source (`claude` / `codex` / `cursor` / …) |
+| `ide` | `claude-code` | Installer IDE choice (the installer's own id list) or, on `observer_turn_rollup`, the observed session's platform source (`claude` / `codex` / `devin` / …) |
 | `provider` | `claude` | LLM provider choice: claude / codex / gemini / openrouter / openai-compatible |
 | `runtime_mode` | `worker` | worker or server runtime |
 | `trigger` | `heartbeat` | Whether `worker_started` was a real start or the daily heartbeat |
@@ -140,7 +139,6 @@ Every event property passes through a strict whitelist scrubber — any key not 
 | `skill_trigger` | `tool` | How the skill was invoked: `tool` (host Skill tool) or `prompt` (typed `/skill` at session-init). Never the prompt body. |
 | `view` | `suggested` | Which My Work viewer page is on screen — the viewer's own closed page ids: setup / work / rules / suggested / past-focus. A focus area counts as `work`, never by its name. Never a request title, prompt, observation, file path, or search text |
 | `previous_view` | `work` | On `work_view_switched`, the page the viewer switched away from (same closed list) |
-| `cloud_sync_offer` | `cloud_sync_annual` | On `work_view_hosted_plans_viewed`, the Cloud Sync plan setup kept, when there is one: cloud_sync_monthly / cloud_sync_annual — a closed enum |
 | `from_version` / `to_version` | `15.12.0` / `15.13.0` | On the auto-update events: the claude-mem version an automatic update started from, and the promoted version it tried to install |
 | `failure_stage` | `installer-exit` | On the auto-update events: where an automatic update failed — a closed enum: install-moved-before-start / npx-not-found / installer-folder / installer-spawn / installer-exit / installer-node-unsupported / installer-timeout / installer-still-running / prove-install / superseded-by-another-update / restore-blocked-by-schema / schema-stamp-unreadable / supervisor-exception, or, when the worker recorded the attempt itself, supervisor-vanished / supervisor-never-started / launch-supervisor. Never an error message |
 | `restore_result` | `restored` | On `auto_update_failed`: what became of the previous version — a closed enum: not-needed / previous-worker-unproven / not-attempted / restored / previous-not-published / previous-publication-unknown / restore-installer-failed / restore-unproven / unknown |
@@ -154,7 +152,7 @@ Every event property passes through a strict whitelist scrubber — any key not 
 | `token_estimate`, `observation_count`, `message_count`, `chat_count`, `group_count`, `direct_count`, `focused_count`, `windows_sent`, `windows_skipped`, `contact_count`, `line_count`, `type_count`, `concept_count`, `file_count`, `requested_limit`, `previous_observation_count`, `primed_count`, `observations_sent`, `observations_matching`, `observations_in_corpus`, `observations_truncated` | `12` | Counts only |
 | `has_project`, `has_types`, `has_concepts`, `has_files`, `has_query`, `has_date_range`, `has_description`, `was_primed`, `forced`, `is_group`, `include_direct`, `has_focus`, `has_default_focus`, `dry_run`, `worker_reachable` | `true` | Booleans. A focus note's text is never sent |
 
-Prompt capture rollups identify Hermes and Grok Bot separately when a live
+Prompt capture rollups identify Grok Bot separately when a live
 prompt carries an eligible source timestamp. These aggregates do not establish
 that context reached the host model. Installer events, stored observations and
 fresh-session recall measure different stages of setup.
@@ -195,7 +193,6 @@ One value is derived server-side rather than sent by the client: PostHog resolve
 | `skill_invoked` | A bundled skill is invoked — the host Skill tool loads its instructions, or the user types a first-party `/skill` at session-init. **Not** work completion; no `duration_ms` / outcome. Worker path only. Unknown `/foo` emits nothing. | `skill_id` (closed enum + `other`), `skill_source` (`first_party` / `third_party`), `skill_trigger` (`tool` / `prompt`), `ide` |
 | `work_view_opened` | The local My Work viewer (`http://localhost:37777`) is opened in a browser. The page reports it over `POST /api/work-view/usage` (loopback and same-origin only) and the worker sends it; the page loads no PostHog SDK | `view` (setup / work / rules / suggested / past-focus) |
 | `work_view_switched` | The viewer switches between its pages — My Work, My Rules, Suggested, Past focus, or setup finishing into My Work | `view`, `previous_view` |
-| `work_view_hosted_plans_viewed` | "See plans and pricing" is clicked on My Work's hosted memory offer. Reported over the same `POST /api/work-view/usage` | `cloud_sync_offer` when setup kept a Cloud Sync plan |
 | `worker_stopped` | The background worker shuts down gracefully | `uptime_seconds`, `shutdown_reason` (stop / restart / signal / idle) |
 | `supervisor_registry_degraded` | The worker could not write its process registry (`supervisor.json`, e.g. an unwritable data directory) and kept it in memory instead. Sent once per degraded episode, not once per failed write | `error_category` (the filesystem error code, e.g. `EACCES` / `EROFS` / `ENOSPC`, or `unknown`) |
 | `worker_start_failed` | A worker this launcher started died before it became ready. Sent by the launcher that started it, never by one that only waited for another launcher's worker | `outcome` (`dead`), `error_category` (`boot_crash` when the crash could be reproduced, `port_unbindable` when the worker port cannot be bound, `launch_failed` when the daemon process could not be launched at all, such as no Bun runtime or a refused spawn, else `unreachable_after_boot`); never the crash text, which stays in the local log |
@@ -245,10 +242,9 @@ handoff has `instruction_state=unknown`; later instructions are never applied
 retroactively. Captured prompts and tools without original timestamps are omitted.
 Before a handoff is observed, it is `unknown`. Direct MCP calls,
 server-runtime-only capture, missing hooks, and an unavailable worker can leave
-coverage unknown. Live Pi, OpenCode, and OMP prompt callbacks carry their original
-timing; Pi uses the persisted user-message timestamp even on replay. Generic DSH
-client calls and OpenClaw synthetic init paths lack verified prompt timing and
-remain outside captured prompt/tool counts. OMP has its own bounded platform label;
+coverage unknown. Live OpenCode prompt callbacks carry their original
+timing. Generic DSH client calls lack verified prompt timing and
+remain outside captured prompt/tool counts.
 missing stable tool IDs contribute only unidentified-arrival diagnostics. Older adapters that already supplied a default host cannot
 be distinguished from hosts that explicitly reported it. Missing counters or
 events are not evidence of zero usage or
@@ -402,7 +398,7 @@ report data or account details are sent. SSH sessions, `--with-titles`,
 Every bundled skill already emits `skill_invoked` when the host loads it or
 the user types it. That did not change. The skills are `agent-cost-report`,
 `babysit`, `backup-setup`, `build`, `build-and-release`, `ccs-align`,
-`childhood`, `cloud-sync`, `design-is`, `do`, `gbrain`, `handoff`, `how-it-works`,
+`childhood`, `design-is`, `do`, `gbrain`, `handoff`, `how-it-works`,
 `knowledge-agent`, `learn-codebase`, `make-plan`, `mem-search`, `mode-creator`,
 `oh-my-issues`, `owner-goals`, `pathfinder`, `release`, `request-progress`,
 `screenpipe`, `set-mode`, `smart-explore`, `standup`, `timeline-report`, `version-bump`,
@@ -418,7 +414,7 @@ the user types it. That did not change. The skills are `agent-cost-report`,
 | `telemetry` | the opt-out command itself | unchanged (no usage event) |
 | `hook` | `hook_failed` when a hook fails; success is the rollups above | unchanged |
 | `start` | `worker_started` when a worker actually starts | unchanged |
-| `stop`, `restart`, `status`, `doctor`, `prune`, `repair`, `search`, `backup`, `restore`, `import`, `sync`, `memory`, `transcript`, `project`, `cleanup`, `adopt`, `mcp`, `worker`, `server`, `teambrain`, `messages`, `imessage`, `gbrain`, and the per-IDE helpers (`pi`, `gemini`, `kimi`, `hermes`, `grok`, `aider`, `devin`, `zcode`, `kiro`, `mcode`, `muse-code`, `atomcode`, `antigravity-cli`, `t3code`) | none | `cli_command` |
+| `stop`, `restart`, `status`, `doctor`, `prune`, `repair`, `search`, `backup`, `restore`, `import`, `memory`, `transcript`, `project`, `cleanup`, `adopt`, `mcp`, `worker`, `server`, `messages`, `imessage`, `gbrain`, and the per-IDE helpers (`gemini`, `kimi`, `aider`, `devin`, `zcode`, `kiro`, `mcode`, `muse-code`, `atomcode`, `t3code`) | none | `cli_command` |
 
 ### MCP tools
 
@@ -431,7 +427,6 @@ Do not add it to the route event.
 |---|---|---|
 | `search` | `search_performed` on the worker route | also `mcp_tool_used` |
 | `build_corpus`, `list_corpora`, `prime_corpus`, `query_corpus`, `rebuild_corpus`, `reprime_corpus` | none | `mcp_tool_used` and `corpus_used` |
-| `timeline`, `dumb_search`, `get_observations`, `get_tool_uses`, `save_memory`, `important_workflow`, `smart_search`, `smart_unfold`, `smart_outline`, `work_state_read`, `work_state_write`, `team_brief`, `team_search`, `session_start_context`, `observation_add`, `observation_record_event`, `observation_search`, `observation_context`, `observation_generation_status`, `get_review_stack`, `import_review_cards` | none (work-state reads and writes were only in `work_state_usage_rollup`) | `mcp_tool_used` |
 | Any other name | none | `mcp_tool_used` with `feature=other` |
 
 ### Hooks
@@ -467,8 +462,6 @@ Routes that had none now emit `feature_used` when they finish:
 | `dedup_resolve` | `POST /api/dedup/candidates/:id/resolve` |
 | `project_merge` | `POST /api/projects/merge` |
 | `processing_repair` | `POST /api/processing` |
-| `team_search` | `POST /api/teambrain/search` |
-| `team_brief` | `GET /api/teambrain/brief` |
 | `timeline` | `GET /api/timeline` and `/api/timeline/by-query` |
 | `dumb_search` | `POST /api/dumb-search` |
 | `observations_read` | `POST /api/observations/batch` |
@@ -479,8 +472,6 @@ Routes that had none now emit `feature_used` when they finish:
 | `context_semantic` | `POST /api/context/semantic` |
 | `advisor` | `POST /api/advisor-calls` |
 | `logs_clear` | `POST /api/logs/clear` |
-| `sync_import` | `POST /api/sync/setup/import-prompts` |
-| `sync_recovery` | `POST /api/sync/recovery/…` |
 | `work_review` | `POST /api/work-view/review` |
 | `work_rules`, `work_rules_load` | `POST /api/work-view/rules` and `…/load-in-claude-code` |
 | `work_focus`, `work_share` | `POST /api/work-view/focus` and `…/share` |

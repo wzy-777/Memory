@@ -5,10 +5,9 @@ import { SSEBroadcaster } from '../../../../src/services/worker/SSEBroadcaster.j
 import { ViewerRoutes } from '../../../../src/services/worker/http/routes/ViewerRoutes.js';
 import type { DatabaseManager } from '../../../../src/services/worker/DatabaseManager.js';
 import type { SessionManager } from '../../../../src/services/worker/SessionManager.js';
-import { composeViewerSyncStatus, type ViewerSyncStatus } from '../../../../src/shared/viewer-sync-status.js';
 
 class Viewer extends EventEmitter {
-  readonly frames: Array<{ type: string; queueDepth?: number; projects?: string[]; sync?: ViewerSyncStatus; capabilities?: unknown }> = [];
+  readonly frames: Array<{ type: string; queueDepth?: number; projects?: string[]; capabilities?: unknown }> = [];
   destroyed = false;
   writableEnded = false;
   setHeader() { return this; }
@@ -20,7 +19,7 @@ class Viewer extends EventEmitter {
   asResponse(): Response { return this as unknown as Response; }
 }
 
-function harness(getSyncStatus?: () => ViewerSyncStatus) {
+function harness() {
   const broadcaster = new SSEBroadcaster();
   let stream!: (req: Request, res: Response) => void;
   const catalog = { projects: ['project'], sources: ['claude-code'], projectsBySource: {} };
@@ -31,7 +30,7 @@ function harness(getSyncStatus?: () => ViewerSyncStatus) {
     getTotalQueueDepth: () => state.queueDepth,
     isAnySessionProcessing: async () => state.queueDepth > 0,
     getTotalActiveWork: async () => state.queueDepth,
-  } as unknown as SessionManager, getSyncStatus);
+  } as unknown as SessionManager);
   routes.setupRoutes({
     use() {},
     get(path: string, handler: typeof stream) { if (path === '/stream') stream = handler; },
@@ -52,31 +51,6 @@ function harness(getSyncStatus?: () => ViewerSyncStatus) {
 const settled = () => new Promise<void>(resolve => setImmediate(resolve));
 
 describe('viewer connection snapshots', () => {
-  it('sends unchanged sync eligibility on every cold load and reconnect', async () => {
-    const unconfigured = composeViewerSyncStatus(null, null, null);
-    const connected: ViewerSyncStatus = { ...unconfigured, configured: true, state: 'offline' };
-    for (const snapshot of [unconfigured, connected]) {
-      const h = harness(() => snapshot);
-      try {
-        const first = h.connect(); await settled();
-        expect(first.frames[1].sync).toEqual(snapshot);
-        first.destroy();
-        const second = h.connect(); await settled();
-        expect(second.frames[1].sync).toEqual(snapshot);
-        expect(second.frames.map(frame => frame.type)).toEqual(['connected', 'initial_load', 'processing_status']);
-      } finally { h.close(); }
-    }
-  });
-
-  it('preserves the initial catalog if sync status is unavailable', async () => {
-    const h = harness(() => { throw new Error('sync unavailable'); });
-    try {
-      const viewer = h.connect(); await settled();
-      expect(viewer.frames[1].projects).toEqual(['project']);
-      expect(viewer.frames[1].sync).toBeUndefined();
-    } finally { h.close(); }
-  });
-
   it('advertises whole-memory search in the initial stream snapshot', async () => {
     const h = harness();
     try {

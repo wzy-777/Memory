@@ -11,7 +11,7 @@ interface SearchSession { id: number; request?: string | null; learned?: string 
 interface SearchPrompt { id: number; prompt_text?: string | null; project?: string | null; content_session_id?: string | null; platform_source?: string | null; created_at?: string | null }
 export interface WorkerSearchResult { observations?: SearchObservation[]; sessions?: SearchSession[]; prompts?: SearchPrompt[] }
 
-const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', 'antigravity-cli': 'Antigravity CLI', opencode: 'OpenCode', cursor: 'Cursor', hermes: 'Hermes' }
+const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', opencode: 'OpenCode' }
 function agentName(platform: string | null | undefined): string {
   if (!platform) return 'Claude-Mem'
   return Object.hasOwn(AGENT_NAMES, platform) ? AGENT_NAMES[platform] : platform

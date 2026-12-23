@@ -63,8 +63,6 @@ const workerBase = `http://127.0.0.1:${port}`;
 const settingsPath = join(data, 'settings.json');
 const statePath = join(data, 'setup-state.json');
 const sessionPath = join(data, 'setup-session.json');
-const intentCredentialsPath = join(data, 'intent-install.json');
-const intentCredentials = { install_id: '1'.repeat(32), intent_token: '2'.repeat(64) };
 // The worker is managed "externally" so the installer never tries to stop it: the fixture owns its lifecycle.
 const baseSettings = { CLAUDE_MEM_WORKER_PORT: String(port), CLAUDE_MEM_WORKER_AUTOSTART: 'false' };
 
@@ -200,7 +198,7 @@ const realSpawnSync = childProcess.spawnSync;
 const opened: string[] = [];
 const questionsAtOpen: string[][] = [];
 const spawnSyncSpy = spyOn(childProcess, 'spawnSync').mockImplementation(((command: string, args: string[], options: any) => {
-  if (['open', 'xdg-open', 'cmd', 'explorer.exe'].includes(command)) {
+  if (['open', 'xdg-open', 'cmd', 'explorer.exe', 'rundll32'].includes(command)) {
     opened.push(args[args.length - 1]);
     questionsAtOpen.push([...questions]);
     return { status: 0 } as any;
@@ -216,7 +214,7 @@ const pairingStartHeaders: Headers[] = [];
 /** What cmem.ai's pairing poll answers next, in order (a 410 is a cancelled or expired checkout). */
 const pollAnswers: Array<{ status: number; body: unknown }> = [];
 const READY_BODY = {
-  status: 'ready', user_id: 'user-1', setup_token: 'sync-token', hub_url: 'https://cmem.ai/api/sync',
+  status: 'ready', user_id: 'user-1',
   memory_key: 'pro-memory-key', memory_base_url: 'https://cmem.ai/api/gateway/v1', memory_model: 'cmem-memory', plan: 'trial', trial: { ends_at: '2026-11-22T00:00:00.000Z' },
 };
 const setupRequests: string[] = [];
@@ -258,7 +256,6 @@ beforeEach(async () => {
   await stopFixtureWorker();
   rmSync(statePath, { force: true });
   rmSync(sessionPath, { force: true });
-  rmSync(intentCredentialsPath, { force: true });
   writeFileSync(settingsPath, JSON.stringify(baseSettings, null, 2));
   lines.length = 0; questions.length = 0; ranTasks.length = 0; offeredTasks.length = 0; opened.length = 0;
   textAnswers.length = 0; questionsAtOpen.length = 0; signupRequests.length = 0;
@@ -299,13 +296,6 @@ async function waitForStage(stage: string): Promise<any> {
       }
       if (state.installer?.stage === stage && (stage !== 'waiting-for-choice' || state.install?.status === 'ready')) return state;
     } catch { /* worker not up yet */ }
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-}
-async function waitForCheckout(checkout: string): Promise<any> {
-  for (;;) {
-    const state = await browserState();
-    if (state.checkout?.state === checkout) return state;
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
@@ -447,7 +437,7 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
     await waitForStage('waiting-for-choice');
     // The worker is up before any login or provider question, and the page is open.
     expect(workerStarts).toBe(1);
-    expect(workerStartStates).toEqual([{ status: 'pending', choice: null, installer: null, checkout: null, tools: null, completedAt: null }]);
+    expect(workerStartStates).toEqual([{ status: 'pending', choice: null, installer: null, tools: null, completedAt: null }]);
     expect(workerStartSessions).toMatchObject([{ pid: process.pid, already_pro: false }]);
     expect((workerStartSessions[0] as { setup_flow_id: string }).setup_flow_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(opened).toEqual([`${workerBase}/?setup=1`]);
@@ -459,7 +449,7 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
     await install;
 
     // useSubscriptionAuth(): local, logged-in Claude SDK account; no claude-mem login at all.
-    expect(readSettings()).toMatchObject({ CLAUDE_MEM_PROVIDER: 'claude', CLAUDE_MEM_CLAUDE_AUTH_METHOD: 'subscription', CLAUDE_MEM_CLOUD_SYNC_TOKEN: '' });
+    expect(readSettings()).toMatchObject({ CLAUDE_MEM_PROVIDER: 'claude', CLAUDE_MEM_CLAUDE_AUTH_METHOD: 'subscription' });
     expect(pairingStarts).toEqual([]);
     // Enter skips signup and goes on to the browser, where the person chooses how to use memory.
     expect(questionsAtOpen).toEqual([[emailPrompt]]);
@@ -474,12 +464,11 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
   });
 
   it('clears an interrupted GUI hand-off before the worker starts', async () => {
-    writeFileSync(statePath, JSON.stringify({ status: 'pending', choice: { branch: 'go', memoryBilling: 'hosted', chosenAt: 'earlier' },
-      installer: { stage: 'go-awaiting-checkout', error: null, updatedAt: 'earlier' },
-      checkout: { state: 'requested', requests: 1, error: null, updatedAt: 'earlier' }, tools: ['codex'], completedAt: null }));
+    writeFileSync(statePath, JSON.stringify({ status: 'pending', choice: { branch: 'home', memoryBilling: 'hosted', chosenAt: 'earlier' },
+      installer: { stage: 'home-ready', error: null, updatedAt: 'earlier' }, tools: ['codex'], completedAt: null }));
     const install = runInstallCommand({});
     await waitForStage('waiting-for-choice');
-    expect(workerStartStates[0]).toEqual({ status: 'pending', choice: null, installer: null, checkout: null, tools: null, completedAt: null });
+    expect(workerStartStates[0]).toEqual({ status: 'pending', choice: null, installer: null, tools: null, completedAt: null });
     expect(pairingStarts).toEqual([]);
     await browserPost('/api/setup/choice', { branch: 'home', memoryBilling: 'existing' });
     await waitForStage('home-ready');
@@ -502,70 +491,6 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
     expect(lines.join('\n')).toMatch(/Agents: .*claude-code, codex-cli/);
   });
 
-  it('On The Go: the pairing starts only after the choice, checkout runs when the page asks, and setup finishes once paid', async () => {
-    writeFileSync(intentCredentialsPath, JSON.stringify(intentCredentials), { mode: 0o600 });
-    const install = runInstallCommand({});
-    await waitForStage('waiting-for-choice');
-    expect(pairingStarts).toEqual([]);
-    expect((await browserPost('/api/setup/checkout', {})).status).toBe(409);
-    expect((await browserPost('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' })).status).toBe(200);
-    const handOff = await waitForStage('go-awaiting-checkout');
-    expect(pairingStarts).toHaveLength(1);
-    expect(pairingStartHeaders[0].get('X-Intent-Install-Id')).toBe(intentCredentials.install_id);
-    expect(pairingStartHeaders[0].get('X-Intent-Token')).toBe(intentCredentials.intent_token);
-    expect(handOff.choice).toMatchObject({ branch: 'go', memoryBilling: 'hosted' });
-    expect(opened).toEqual([`${workerBase}/?setup=1`]);
-    // Not before checkout.
-    expect((await browserPost('/api/setup/complete', {})).status).toBe(409);
-
-    pollAnswers.push({ status: 200, body: READY_BODY });
-    expect((await browserPost('/api/setup/checkout', {})).status).toBe(200);
-    const paid = await waitForCheckout('paid');
-    expect(paid.alreadyPro).toBe(true);
-    // The existing path: the pairing's checkout URL (/api/pro/trial/claim), opened by the installer.
-    expect(opened).toEqual([`${workerBase}/?setup=1`, `${startOrigin}/api/pro/trial/claim?pairing=${pairingId}&trial=1`]);
-    // Paid checkout promotes the staged key to the active observer configuration.
-    expect(readSettings()).toMatchObject({
-      CLAUDE_MEM_PRO_TRIAL_STATE: 'active', CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'sync-token',
-      CLAUDE_MEM_PROVIDER: 'openrouter', CLAUDE_MEM_OPENROUTER_API_KEY: 'pro-memory-key',
-      CLAUDE_MEM_OPENROUTER_BASE_URL: READY_BODY.memory_base_url,
-      CLAUDE_MEM_OPENROUTER_MODEL: READY_BODY.memory_model, CLAUDE_MEM_PRO_MEMORY_KEY: '',
-    });
-    expect(JSON.parse(readFileSync(intentCredentialsPath, 'utf8'))).toEqual(intentCredentials);
-
-    expect((await browserPost('/api/setup/complete', {})).status).toBe(200);
-    await install;
-    expect(lines.join('\n')).toMatch(/Account: .*CMEM Pro connected/);
-    expect(lines.join('\n')).not.toContain('Open this URL');
-    expect(unexpected).toEqual([]);
-  });
-
-  it('On The Go: a cancelled checkout returns to the checkout screen and the next Continue starts a fresh one', async () => {
-    writeFileSync(intentCredentialsPath, JSON.stringify(intentCredentials), { mode: 0o600 });
-    const install = runInstallCommand({});
-    await waitForStage('waiting-for-choice');
-    await browserPost('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
-    await waitForStage('go-awaiting-checkout');
-
-    pollAnswers.push({ status: 410, body: {} });
-    await browserPost('/api/setup/checkout', {});
-    const failed = await waitForCheckout('failed');
-    expect(failed.checkout.error).toMatch(/Continue to open it again/);
-    expect(readSettings().CLAUDE_MEM_PRO_TRIAL_STATE).toBeUndefined();
-
-    pollAnswers.push({ status: 200, body: READY_BODY });
-    await browserPost('/api/setup/checkout', {});
-    await waitForCheckout('paid');
-    expect(pairingStarts).toHaveLength(2);
-    for (const headers of pairingStartHeaders) {
-      expect(headers.get('X-Intent-Install-Id')).toBe(intentCredentials.install_id);
-      expect(headers.get('X-Intent-Token')).toBe(intentCredentials.intent_token);
-    }
-    await browserPost('/api/setup/complete', {});
-    await install;
-    expect(readSettings().CLAUDE_MEM_PRO_TRIAL_STATE).toBe('active');
-  });
-
   it('At Home: Finish Setup while the extraction runs finishes the terminal without restarting the worker, so the run goes on', async () => {
     const install = runInstallCommand({});
     await waitForStage('waiting-for-choice');
@@ -582,39 +507,6 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
     expect(extraction.running).toBe(true);
     expect(JSON.parse(readFileSync(statePath, 'utf8')).status).toBe('complete');
     expect(lines.join('\n')).toContain('claude-mem installed successfully!');
-  });
-
-  it('On The Go: cloud sync needs a restart, which waits for the running extraction to finish', async () => {
-    writeFileSync(intentCredentialsPath, JSON.stringify(intentCredentials), { mode: 0o600 });
-    const install = runInstallCommand({});
-    let installed = false;
-    void install.then(() => { installed = true; });
-    await waitForStage('waiting-for-choice');
-    await browserPost('/api/setup/choice', { branch: 'go', memoryBilling: 'hosted' });
-    await waitForStage('go-awaiting-checkout');
-    pollAnswers.push({ status: 200, body: READY_BODY });
-    await browserPost('/api/setup/checkout', {});
-    await waitForCheckout('paid');
-    extraction.running = true;
-    expect((await browserPost('/api/setup/complete', {})).status).toBe(200);
-    // The terminal holds the restart for as long as the run takes; the page already shows setup complete.
-    for (let poll = 0; poll < 100 && !lines.some(line => line.includes('restarts to apply your settings once it finishes reading your goals, work and rules')); poll++) {
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    expect(lines.join('\n')).toContain('restarts to apply your settings once it finishes reading your goals, work and rules');
-    for (let poll = 0; poll < 100 && backgroundPolls < 2; poll++) {
-      await new Promise(resolve => setTimeout(resolve, 20));
-    }
-    expect(backgroundPolls).toBeGreaterThanOrEqual(2);
-    expect(installed).toBe(false);
-    expect(workerStarts).toBe(1);
-    expect((await browserState()).status).toBe('complete');
-
-    extraction.running = false;
-    await install;
-    expect(workerStarts).toBe(2);
-    expect(extraction.restartsWhileRunning).toBe(0);
-    expect(lines.join('\n')).toMatch(/Account: .*CMEM Pro connected/);
   });
 
   it('a machine with a saved signup reopens the GUI without repeating the terminal questions', async () => {
@@ -662,7 +554,7 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
 
   it('a reinstall whose worker does not start keeps a completed setup complete', async () => {
     const completed = { status: 'complete', choice: { branch: 'home', memoryBilling: 'existing', chosenAt: 'earlier' },
-      installer: { stage: 'home-ready', error: null, updatedAt: 'earlier' }, checkout: null, tools: null, completedAt: 'earlier' };
+      installer: { stage: 'home-ready', error: null, updatedAt: 'earlier' }, tools: null, completedAt: 'earlier' };
     writeFileSync(statePath, JSON.stringify(completed));
     fixtureWorkerResult = 'dead';
     await expect(runInstallCommand({})).rejects.toThrow('The setup page needs the worker');
@@ -693,9 +585,8 @@ describe('install in GUI mode (interactive TTY, no --provider)', () => {
 
 describe('update keeps completed setup and asks only for missing requirements', () => {
   const complete = { status: 'complete', choice: { branch: 'home', memoryBilling: 'existing', chosenAt: 'earlier' },
-    installer: null, checkout: null, tools: ['claude-code'], completedAt: 'earlier' };
-  const account = { CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'keep-sync', CLAUDE_MEM_CLOUD_SYNC_USER_ID: 'keep-user',
-    CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://sync.example.test', CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: 'keep-device' };
+    installer: null, tools: ['claude-code'], completedAt: 'earlier' };
+  const account = {};
   const provision = (settings: Record<string, string>, state: unknown = complete) => {
     writeFileSync(settingsPath, JSON.stringify({ ...baseSettings, ...settings }));
     if (state) writeFileSync(statePath, JSON.stringify(state));
@@ -724,7 +615,7 @@ describe('update keeps completed setup and asks only for missing requirements', 
     expect(workerStarts).toBe(1);
   });
 
-  it('keeps Claude auth, its custom model and cloud sync without rewriting local credentials', async () => {
+  it('keeps Claude auth, its custom model and local credentials without rewriting files', async () => {
     const settings = { ...account, CLAUDE_MEM_PROVIDER: 'claude', CLAUDE_MEM_CLAUDE_AUTH_METHOD: 'gateway',
       CLAUDE_MEM_MODEL: 'my-custom-model' };
     provision(settings);
@@ -782,11 +673,11 @@ describe('update keeps completed setup and asks only for missing requirements', 
 
   it('refreshes the saved agent selection and preserves unfinished browser progress', async () => {
     const state = { ...complete, status: 'pending', completedAt: null,
-      install: { status: 'ready', selection: { agents: ['cursor'], dshProfile: 'saved-profile' } }, tools: ['codex'] };
+      install: { status: 'ready', selection: { agents: ['dsh'], dshProfile: 'saved-profile' } }, tools: ['codex'] };
     provision({ CLAUDE_MEM_PROVIDER: 'claude' }, state);
     await runInstallCommand({ update: true });
     expectPureUpdate();
-    expect(offeredTasks).toContain('Cursor: installing hooks + MCP');
+    expect(offeredTasks).toContain('DeepSeek Harness: installing native memory');
     expect(offeredTasks.some(title => title.startsWith('Codex'))).toBe(true);
     expect(questions).not.toContain('Which agents do you use?');
     expect(JSON.parse(readFileSync(statePath, 'utf8'))).toEqual(state);
@@ -816,7 +707,7 @@ describe('update keeps completed setup and asks only for missing requirements', 
     expect(pairingStarts).toEqual([]);
   });
 
-  it('does not switch providers or erase sync when missing-key setup is cancelled', async () => {
+  it('does not switch providers or erase settings when missing-key setup is cancelled', async () => {
     const settings = { ...account, CLAUDE_MEM_PROVIDER: 'gemini' };
     provision(settings);
     passwordAnswer = prompts.CANCEL_SYMBOL;
@@ -825,9 +716,8 @@ describe('update keeps completed setup and asks only for missing requirements', 
     expect(lines.join('\n')).not.toContain('updated successfully');
   });
 
-  it('restores a missing CMEM key through sign-in without replaying setup or checkout for an existing account', async () => {
+  it('restores a missing CMEM key through sign-in without replaying setup for an existing account', async () => {
     provision({ CLAUDE_MEM_PROVIDER: 'openrouter', CLAUDE_MEM_OPENROUTER_BASE_URL: 'https://cmem.ai/api/gateway/v1' });
-    writeFileSync(intentCredentialsPath, JSON.stringify(intentCredentials), { mode: 0o600 });
     pollAnswers.push({ status: 200, body: READY_BODY });
     // Simulate Return only when the login handoff has attached its input listener.
     const returnKey = setInterval(() => {
@@ -859,7 +749,7 @@ describe('update keeps completed setup and asks only for missing requirements', 
 describe('install with --provider claude (interactive TTY)', () => {
   it('preserves interrupted browser progress and leaves local work unpaused', async () => {
     const saved = { status: 'pending', choice: { branch: 'home', memoryBilling: 'existing', chosenAt: 'earlier' },
-      installer: { stage: 'home-ready', error: null, updatedAt: 'earlier' }, checkout: null, tools: ['codex'], completedAt: null };
+      installer: { stage: 'home-ready', error: null, updatedAt: 'earlier' }, tools: ['codex'], completedAt: null };
     writeFileSync(statePath, JSON.stringify(saved));
     writeFileSync(sessionPath, JSON.stringify({ pid: 2 ** 22 + 12345 }));
     await runInstallCommand({ provider: 'claude', providerSource: 'flag' });

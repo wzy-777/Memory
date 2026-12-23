@@ -6,16 +6,11 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../..');
-const versionManifestFilenames = ['plugin.json', 'openclaw.plugin.json', 'package.json'];
+const versionManifestFilenames = ['plugin.json', 'package.json'];
 const nonNpmVersionManifests = [
   '.grok-plugin/plugin.json',
-  'claude-mem-cloud/.cursor-plugin/plugin.json',
-  'claude-mem-cursor/.cursor-plugin/plugin.json',
-  'claude-mem-grok-bot/.cursor-plugin/plugin.json',
 ];
-const independentVersionManifests = new Set([
-  'openclaw/package.json',
-]);
+const independentVersionManifests = new Set<string>();
 
 function readManifest(root: string, relativePath: string) {
   return JSON.parse(readFileSync(path.join(root, relativePath), 'utf-8'));
@@ -71,7 +66,6 @@ describe('Version Consistency', () => {
       '.codex-plugin/plugin.json',
       '.qoder-plugin/plugin.json',
       'dsh/package.json',
-      'openclaw/openclaw.plugin.json',
       'plugin/.claude-plugin/plugin.json',
       'plugin/.codex-plugin/plugin.json',
       'plugin/.devin-plugin/plugin.json',

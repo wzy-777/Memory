@@ -37,7 +37,7 @@ import { lowerFirst, ruleLineWords, ruleScopeWords } from '@/lib/rule-words'
 import { isWaitingForAgentReason } from '../../../../shared/work-view-refresh-reasons.ts'
 import { Req } from '@/spec/req'
 import { SAMPLE_DEVICES } from '@/data'
-import { type RuleChangeRecord, type RuleSaveOutcome, useStore, useWorkModel, useWorkspace } from '@/store'
+import { type RuleChangeRecord, type RuleSaveOutcome, useStore, useWorkModel } from '@/store'
 import { RULE_CHANGED_SINCE_EDIT } from '@/store/slices/rules-slice'
 import { compareRuleScopes, RULE_TIERS, ruleElementId, type OwnerRule, type RuleChange, type RuleQuote, type RuleRecord, type RuleRecordFact, type RuleScope, type RuleStatus, type RuleTier } from '@/data-rules'
 import { addedRuleFromSave, currentRuleDecisions, ruleUndoIsCurrent, ruleVersion, type RuleDecision } from '@/live/rule-actions'
@@ -315,16 +315,10 @@ function SourceRecords({ rule }: { rule: OwnerRule }) {
 // ---------- Where changes are saved (§13.5, decision 7) ----------
 
 const HERE = SAMPLE_DEVICES.find((device) => device.syncedMinutesAgo === 0)!
-/** Machine names as one list in the reader's language ("A and B", "A et B"), not joined with an English word. */
-const machineList = (names: string[]) => new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names)
-/** Says where a change is written and how it reaches the other machines. Never claims more than that. */
-const savedWhere = (mode: 'home' | 'web', sample: boolean) => !sample
-  ? mode === 'web'
-    ? t('Saved in your cloud viewer as a work-state record. It syncs to your computers, and each rebuilds MY-RULES.md when it pulls it')
-    : t('Saved on this computer as a work-state record. MY-RULES.md is rebuilt here, and the record syncs with the rest of your work state')
-  : mode === 'web'
-    ? interpolate(t('Saved from the web as a “web” device record. {machines} pull it on their next sync and rebuild MY-RULES.md'), { machines: machineList(SAMPLE_DEVICES.map((device) => device.name)) })
-    : interpolate(t('Saved on {name}. MY-RULES.md is rebuilt here, and the change syncs to {machines}'), { name: HERE.name, machines: machineList(SAMPLE_DEVICES.filter((device) => device.id !== HERE.id).map((device) => device.name)) })
+/** Says where a change is written. Never claims more than that. */
+const savedWhere = (sample: boolean) => !sample
+  ? t('Saved on this computer as a work-state record. MY-RULES.md is rebuilt here')
+  : interpolate(t('Saved on {name}. MY-RULES.md is rebuilt here'), { name: HERE.name })
 
 // ---------- In use ----------
 
@@ -910,7 +904,6 @@ function useCopy() {
  * the file itself with the lines changed this visit marked, and Copy. The file card of the old right rail.
  */
 function RulesFileDialog({ rules, changed, open, onOpenChange }: { rules: OwnerRule[]; changed: Set<string>; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { mode } = useWorkspace()
   const { sourceKind, ruleScopes, rulesFile } = useWorkModel()
   const [loadError, setLoadError] = useState<string | null>(null)
   const { copied, copy, reset } = useCopy()
@@ -928,7 +921,7 @@ function RulesFileDialog({ rules, changed, open, onOpenChange }: { rules: OwnerR
           <DialogHeader>
             <DialogTitle className="font-mono text-base [overflow-wrap:anywhere]">{path}</DialogTitle>
             <DialogDescription>
-              {interpolate(t('Rebuilt from the synced rule records, so every machine gets the same file{mode}. Claude Code imports it from {path}. Suggested rules are not in it until you approve them.'), { mode: mode === 'web' ? t(' once it pulls your web changes') : '', path: instructionsPath })}
+              {interpolate(t('Rebuilt from the stored rule records. Claude Code imports it from {path}. Suggested rules are not in it until you approve them.'), { path: instructionsPath })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
@@ -942,7 +935,7 @@ function RulesFileDialog({ rules, changed, open, onOpenChange }: { rules: OwnerR
             <p className="mono-number ml-auto text-xs text-muted-foreground">{interpolate(t('{rules} · {lines}'), { rules: interpolate(t(loaded === 1 ? '{count} rule' : '{count} rules'), { count: loaded }), lines: interpolate(t(lines.length === 1 ? '{count} line' : '{count} lines'), { count: lines.length }) })}</p>
           </div>
           {(pathCopied === 'failed' || fileCopied === 'failed') && <p role="alert" className="text-xs text-destructive">{t(COPY_OUTCOME_WORDS.failed)}</p>}
-          {rulesFile && !rulesFile.loadedInClaudeCode && sourceKind !== 'cloud' && (
+          {rulesFile && !rulesFile.loadedInClaudeCode && sourceKind !== 'sample' && (
             <div className="space-y-1.5">
               <Button variant="outline" size="sm" onClick={load}>{t('Load my rules into Claude Code')}</Button>
               <p className="text-xs text-muted-foreground">{interpolate(t('Only rules you approved are loaded. Adds one line to {path}.'), { path: instructionsPath })}</p>
@@ -1041,8 +1034,7 @@ function RuleEditor({ draft, start, error, saving, onChange, onClose, onSave, on
 }
 
 function RuleEditorFields({ draft, error, saving, onChange, onSave }: { draft: Draft; error: string | null; saving: boolean; onChange: (draft: Draft) => void; onSave: () => void }) {
-  const { mode } = useWorkspace()
-  const { sourceKind, rules, ruleScopes } = useWorkModel()
+  const { rules, ruleScopes } = useWorkModel()
   const reasonId = useId()
   const thenHelpId = useId()
   const whenHelpId = useId()
@@ -1207,7 +1199,7 @@ function RuleEditorFields({ draft, error, saving, onChange, onSave }: { draft: D
         )}
       </fieldset>
       <DialogFooter className="gap-3 sm:flex-wrap sm:items-center">
-        <p className="text-xs text-muted-foreground sm:mr-auto">{sourceKind === 'cloud' ? t('Saves in your cloud viewer as a work-state record; it syncs to your computers.') : sourceKind !== 'sample' ? t('Saves on this computer as a work-state record.') : mode === 'web' ? t('Saves from the web; every machine pulls it down.') : interpolate(t('Saves on {name} and syncs to your other machines.'), { name: HERE.name })}</p>
+        <p className="text-xs text-muted-foreground sm:mr-auto">{t('Saves on this computer.')}</p>
         <DialogClose asChild><Button variant="outline">{t('Cancel')}</Button></DialogClose>
         <Button onClick={onSave} busy={saving} busyLabel={t('Saving…')} aria-disabled={waitsFor ? true : undefined} aria-describedby={waitsFor ? reasonId : undefined}>
           {draft.mergeSourceIds?.length ? t('Merge rules') : draft.approving ? t('Save and approve') : t('Save rule')}
@@ -1274,7 +1266,6 @@ const SHOWN_HIGHLIGHT_MS = 1800
 
 export function MyRules() {
   useI18n()
-  const { mode } = useWorkspace()
   const { sourceKind, rules, ruleScopes, rulesLearning, rulesReadError, refresh } = useWorkModel()
   const sample = sourceKind === 'sample'
   const tab = useStore((state) => state.view.rulesTab) ?? OPENING_RULES_TAB
@@ -1504,7 +1495,7 @@ export function MyRules() {
           <Req ids={['R13.7', 'D7']}>
             <div role="status" data-slot="rule-receipt" className="space-y-1 border-l-2 border-shipped-border py-1 pl-3 text-xs">
               <p className="flex items-start gap-1.5 font-medium text-shipped-foreground"><CheckIcon className="mt-px size-3.5 shrink-0" />{renderRuleReceipt(receipt)}.</p>
-              <p className="text-muted-foreground">{savedWhere(mode, sample)}.{sample && <span className="italic">{' '}{t('Wireframe: not actually written.')}</span>}</p>
+              <p className="text-muted-foreground">{savedWhere(sample)}.{sample && <span className="italic">{' '}{t('Wireframe: not actually written.')}</span>}</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button variant="outline" size="sm" onClick={() => setFileOpen(true)}>{t('View in MY-RULES.md')}</Button>
                 {rules.some((rule) => rule.id === receipt.ruleId && RULES_TAB_OF_STATUS[rule.status] === OPENING_RULES_TAB) && <Button variant="outline" size="sm" onClick={() => showRule(receipt.ruleId!)}>{t('Show the rule')}</Button>}

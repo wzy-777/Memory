@@ -457,4 +457,7 @@ export const setupFr: Record<string, string> = {
   "Work & evidence": "Travail et éléments à l’appui",
   "Find a focus area…": "Rechercher un domaine…",
   "No focus areas match your search.": "Aucun domaine ne correspond à votre recherche.",
+  'Choose where your memory lives': 'Choisissez où sont stockés vos souvenirs',
+  'Choose where to store your memory': 'Choisissez l’emplacement de stockage de vos souvenirs',
+  'Saves on this computer.': 'Enregistré sur cet ordinateur.',
 };

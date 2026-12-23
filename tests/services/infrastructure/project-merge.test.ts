@@ -70,19 +70,12 @@ describe('project merge (plan-20)', () => {
     const rows = verify.db.prepare('SELECT id, project, merged_into_project FROM observations ORDER BY id').all() as Array<{
       id: number; project: string; merged_into_project: string | null;
     }>;
-    const ops = (verify.db.prepare('SELECT body FROM sync_outbox').all() as Array<{ body: string }>)
-      .map(op => JSON.parse(op.body));
     verify.close();
 
     expect(rows).toEqual([
       { id: fromId, project: 'frontend', merged_into_project: 'work' },
       { id: otherId, project: 'unrelated', merged_into_project: null },
     ]);
-    expect(ops).toContainEqual({
-      op: 'remap_project',
-      where: { project: 'frontend', merged_into_project_is_null: true },
-      fields: { merged_into_project: 'work' },
-    });
   });
 
   it('dry run reports the counts and changes nothing', async () => {

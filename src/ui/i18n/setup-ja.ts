@@ -424,4 +424,7 @@ export const setupJa: Record<string, string> = {
   'Start your free trial in the new tab. This computer connects right after: type the code below when cmem.ai asks.': '新しいタブで無料体験を始めてください。この端末はその直後に接続されます。cmem.ai に聞かれたら、下のコードを入力してください。',
   'No new tab? Start your free trial here': '新しいタブが開きませんか？ ここから無料体験を始める',
   'Start your trial without connecting this computer': 'この端末を接続せずに無料体験を始める',
+  'Choose where your memory lives': '記憶の保存先を選択',
+  'Choose where to store your memory': '記憶の保存先を選択',
+  'Saves on this computer.': 'この端末に保存します。',
 };

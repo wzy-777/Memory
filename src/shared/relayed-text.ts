@@ -43,7 +43,7 @@ export function relayedLine(text: string | null | undefined): string {
 const STRUCTURAL_MARKDOWN_LINE = /^\s*(#|```|~~~|---|\*\*\*|___|([-*_])(?:[ \t]*\2){2,}[ \t]*$|=+\s*$)/;
 
 /**
- * Several plain lines, for a relayed block such as the TeamBrain brief, which
+ * Several plain lines, for a relayed block, which
  * is written from other people's observations. Line breaks survive (CRLF and
  * Unicode line separators become `\n`, runs of blank lines collapse to one);
  * everything else follows relayedLine: control and format characters are

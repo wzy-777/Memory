@@ -7,8 +7,7 @@
  * This installer merges one entry — the per-project memory file
  * `.claude-mem/aider-memory.md` — into the project's `.aider.conf.yml`
  * `read:` list, and refreshes that file from the worker
- * (`GET /api/context/inject`, the same endpoint Cursor's context refresh
- * uses) on `aider sync`.
+ * (`GET /api/context/inject`) on `aider sync`.
  *
  * The YAML merge is text-level, following the Goose precedent in
  * McpIntegrations.ts: no YAML library is a dependency of this repo, and a
@@ -103,7 +102,7 @@ function gitExcludeFile(dir: string): string | null {
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true,
-      // Same bound as GrokBuildRules' git call: a stalled checkout must not hang install.
+      // Bound the git call: a stalled checkout must not hang install.
       timeout: 5000,
     }).trim();
     return rel ? resolve(dir, rel) : null;
@@ -626,7 +625,7 @@ export async function installAiderIntegration(
       injectContextIntoMarkdownFile(memoryFilePath, AIDER_PLACEHOLDER_CONTEXT, AIDER_MEMORY_HEADER);
       console.log(`  Created placeholder memory file (will populate on sync)`);
     }
-    // Best-effort refresh, like Cursor's setup: install succeeds with the
+    // Best-effort refresh: install succeeds with the
     // placeholder when the worker is not running; the user syncs later.
     const refreshed = await refreshAiderMemoryFile(options, fetchContext);
     if (refreshed !== 0) {

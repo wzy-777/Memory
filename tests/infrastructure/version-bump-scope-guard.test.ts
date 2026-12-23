@@ -14,9 +14,7 @@ const VERSION_BUMP_SKILL = join(PROJECT_ROOT, 'plugin/skills/version-bump/SKILL.
 const SHIPPED_SKILL_ROOTS = [
   'plugin/skills',
   'cowork/skills',
-  'claude-mem-cursor/skills',
   'claude-mem-grok-bot/skills',
-  'openclaw/skills',
 ];
 
 function frontmatterDescription(content: string): string {

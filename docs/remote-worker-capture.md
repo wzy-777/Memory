@@ -23,8 +23,8 @@ loopback, so the worker treats every request through it as local, including
 `/api/admin/*`. Block those paths at the proxy.
 
 The URL applies to the hook commands, the MCP server and the `npx claude-mem`
-commands. The Hermes, OpenClaw and OpenCode integrations keep their own host and
-port settings and do not read it.
+commands. The OpenCode integration keeps its own host and
+port settings and does not read it.
 
 Configure `CLAUDE_MEM_WORKER_INGEST_TOKEN` with the same shared secret on the
 worker and every client. Set it in the environment or in each machine's

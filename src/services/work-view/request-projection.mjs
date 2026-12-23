@@ -1,7 +1,7 @@
 // Human requests own the top level. Agent work and observations are evidence
 // beneath a proven native conversation, never substitutes for a human ask.
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '../sync/CanonicalContent.js';
+import { canonicalJson } from '../../shared/canonical-content.js';
 import { bucketFileAvailable, copyCoversSource, fileUrl, mergeProducts, productsFromDeliverable, productsFromObservation, productsFromToolUse, servableFile } from './work-product.mjs';
 import { NO_PROJECT, projectRoot } from './session-project.mjs';
 import { REQUEST_ASK_CHARS, REQUEST_RECORD_LIMIT } from './request-limits.mjs';

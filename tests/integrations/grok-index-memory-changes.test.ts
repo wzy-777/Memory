@@ -10,7 +10,6 @@ const fixture = String.raw`
   import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
   import { join } from 'node:path';
   import { SessionStore } from './src/services/sqlite/SessionStore.ts';
-  import { SyncApply } from './src/services/sync/SyncApply.ts';
   import { DataRoutes } from './src/services/worker/http/routes/DataRoutes.ts';
   import { ModeManager } from './src/services/domain/ModeManager.ts';
   import { DB_PATH, USER_SETTINGS_PATH } from './src/shared/paths.ts';
@@ -65,14 +64,6 @@ const fixture = String.raw`
     const afterImport = await waitFor(text => text.includes(body.title));
     // Re-seed each case independently so one stale refresh cannot mask the next.
     await refreshGrokBotIndexes();
-    const apply = new SyncApply(store.db, { deviceId: 'this-device' });
-    const remoteBody = { ...body, memory_session_id: 'remote-memory', title: 'SYNCED MEMORY IS VISIBLE' };
-    const applied = apply.applyOps([{
-      seq: '1', kind: 'observation', origin_device: 'peer-device', origin_id: '7', rev: '1',
-      body: JSON.stringify(remoteBody), server_ts: Date.now(),
-    }]);
-    const afterSync = await waitFor(text => text.includes(remoteBody.title));
-    await refreshGrokBotIndexes();
     const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/observation/' + initial.id,
       { method: 'DELETE' });
     const deleted = await response.json();
@@ -80,7 +71,7 @@ const fixture = String.raw`
     stopGrokBotIndexChanges();
     store.importObservation({ ...body, title: 'AFTER WRITER STOP', created_at_epoch: Date.now() + 1 });
     await Bun.sleep(30);
-    console.log(JSON.stringify({ initialIndex, imported, applied, afterImport, afterSync,
+    console.log(JSON.stringify({ initialIndex, imported, afterImport,
       deleted, deleteStatus: response.status, afterDelete,
       afterStop: read(),
       deletedRow: store.db.query('SELECT id FROM observations WHERE id = ?').get(initial.id) }));
@@ -112,11 +103,6 @@ test('an imported observation reaches an idle seat INDEX', () => {
   expect(output.afterImport).toContain('IMPORTED MEMORY IS VISIBLE');
 });
 
-test('a committed sync observation reaches an idle seat INDEX', () => {
-  expect(output.applied.applied).toBe(1);
-  expect(output.afterSync).toContain('SYNCED MEMORY IS VISIBLE');
-});
-
 test('deleting saved memory removes its stale INDEX fact', () => {
   expect(output.initialIndex).toContain('DELETE THIS SAVED MEMORY');
   expect(output.deleteStatus).toBe(200);
@@ -124,7 +110,6 @@ test('deleting saved memory removes its stale INDEX fact', () => {
   expect(output.deletedRow).toBeNull();
   expect(output.afterDelete).not.toContain('DELETE THIS SAVED MEMORY');
   expect(output.afterDelete).toContain('IMPORTED MEMORY IS VISIBLE');
-  expect(output.afterDelete).toContain('SYNCED MEMORY IS VISIBLE');
 });
 
 test('stopping the worker INDEX watcher releases its memory subscription', () => {

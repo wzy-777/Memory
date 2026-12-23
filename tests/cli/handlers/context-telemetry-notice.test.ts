@@ -189,7 +189,7 @@ describe('marketplace first-session telemetry disclosure', () => {
     await expect(sessionStart()).rejects.toThrow('invalid context decoder');
     expect(loadTelemetryConfig()).toBeNull();
     workerFailure = new Error('ECONNRESET');
-    await expect(sessionStart('antigravity-cli')).rejects.toThrow('ECONNRESET');
+    await expect(sessionStart('devin')).rejects.toThrow('ECONNRESET');
     expect(loadTelemetryConfig()).toBeNull();
   });
 

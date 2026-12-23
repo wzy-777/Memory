@@ -1,15 +1,10 @@
 // The claude-mem worker on this computer (localhost:37777). In Vite dev the /api proxy reaches it; served by the
 // worker, /api is the same origin. Initial load joins the compact event stream; a bounded HTTP fallback handles
 // workers without that stream. Complete request evidence is fetched only when its page opens.
-// The cloud viewer (claude-mem services/viewer-host) serves this same page from a worker that pulls the owner's
-// synced devices, behind a sign-in gate: same API, same origin. Off loopback the source says 'cloud', so the
-// page names where its work comes from and where a change is saved.
 // The live wiring copies claude-mem v15.0.1 plugin/ui/work-view/app.js:180-261 (`accept`, `refresh`, the
 // EventSource handlers, the 1s connection timer and the 60s aging timer). The check copies app.js:125-138 (`saveReview`).
-import { notifySharedViewer, sharedViewerOwner } from './shared-viewer-session.ts'
 import { ruleVersion } from './rule-actions.ts'
 import { getConnectionStatus, LOCAL_FEED_STALE_AFTER_MS, type ConnectionStatus } from './connection-status.ts'
-import { browserHostname, browserVisibility, isServedFromCloud, type PageVisibility } from './served-from.ts'
 import { conflictReason, readReviewResponse, readSaveReceipt, type ReviewResult } from './review-response.ts'
 import { toWorkModel } from './to-work-model.ts'
 import type { ConversationContinuationEvent, MappedWorkModel, RuleSaveResult, WorkDataSource, WorkModel } from './work-data-source.ts'
@@ -24,19 +19,14 @@ import type { Request as WorkRequest } from '../data.ts'
 import type { WorkViewSnapshot, WorkViewSource } from './work-view-api-types.ts'
 import { expandWorkViewOverview, type WorkViewOverview, type WorkViewOverviewModel, type WorkViewRequestDetail } from './work-view-overview.ts'
 import { mergeRequestDetail } from './request-detail-state.ts'
-import { isSyncStatus, type SyncStatusForDisplay } from '../../../viewer/utils/sync-presentation.ts'
 import { startViewerActivity, type ViewerActivityOptions } from '../../../viewer/utils/viewer-activity.ts'
 
 export interface LocalSourceOptions {
-  hostname?: string
-  sharedOwner?: string
   fetchImpl?: typeof fetch
   eventSourceFactory?: (url: string) => EventSource
   bootstrapTimeoutMs?: number
   requestTimeoutMs?: number
   activityOptions?: Omit<ViewerActivityOptions, 'fetchImpl' | 'enabled'>
-  /** Whether the tab is on screen (default `document`). Only a cloud page reads it; see subscribeToLiveUpdates. */
-  visibility?: PageVisibility
   /** Where the browser says the page is being unloaded, with 'pagehide' (default `window`). See openConversationInApp. */
   pageUnload?: PageUnload
 }
@@ -76,16 +66,11 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
   const WORK_VIEW_STOP_OPENING_CONVERSATION_IN_APP_URL = '/api/work-view/conversations/open-in-app/stop'
   const CONTENT_FINGERPRINT_PATTERN = /^[a-f0-9]{64}$/
   const CONNECTION_TICK_MS = 1000
-  const sharedOwner = options.sharedOwner ?? sharedViewerOwner()
-  const SOURCE_KIND = sharedOwner || isServedFromCloud(options.hostname ?? browserHostname() ?? 'localhost') ? 'cloud' : 'local'
+  const SOURCE_KIND = 'local' as const
   const AGING_TICK_MS = 60_000
   /** The worker's SSE `retry: 1000`. */
   const STREAM_REOPEN_AFTER_MS = 1000
   const MAX_REOPEN_DELAY_MS = 30_000
-  // A cloud viewer's machine sleeps only while nothing reaches it, so a hidden cloud tab holds no stream and makes no
-  // timed request. The page on this computer never reads visibility: its behaviour does not change.
-  const visibility = SOURCE_KIND === 'cloud' ? options.visibility ?? browserVisibility() : undefined
-  const pageHidden = () => visibility?.visibilityState === 'hidden'
   const pageUnload = options.pageUnload ?? browserWindow()
 
   /** The evidence getConnectionStatus reads. Times are performance.now(); see connection-status.ts. */
@@ -96,8 +81,6 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
     sourceConnected: null as boolean | null,
     lastSuccessfulCheckAt: null as string | null,
     lastSuccessfulCheckReceivedAt: null as number | null,
-    sync: null as SyncStatusForDisplay | null,
-    syncReceivedAt: null as number | null,
     activityCheckedAt: null as string | null,
     activityAgeAtReceipt: null as number | null,
     activityReceivedAt: null as number | null,
@@ -106,11 +89,9 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
   let latestSnapshot: WorkViewSnapshot | null = null
   let latestModel: MappedWorkModel | null = null
   let latestOverviewSignature: string | null = null
-  let latestCloudRevision: string | null = null
   let legacyMode = false
   // All accepted models count, including HTTP reads and saves: an older response must not rewind either.
   let modelVersion = 0
-  let syncVersion = 0
   let streamGeneration = 0
   let detailSelection = 0
   let firstEvent: { promise: Promise<WorkModel | null>; resolve: (model: WorkModel | null) => void } | null = null
@@ -127,14 +108,14 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
   function modelSignature(model: MappedWorkModel | WorkViewOverviewModel): string {
     let signature = modelSignatures.get(model)
     if (signature === undefined) {
-      signature = JSON.stringify([model.agents, model.devices, model.people, model.requests, model.requestReadErrors, model.unlinkedWorkCount, model.sourceHealth, model.focusAreas, model.otherAsks, model.currentPeriod, model.pastPeriods, model.goalsReadError, model.lastRuns, model.refresh, model.rules, model.ruleScopes, model.rulesLearning, model.rulesFile, model.rulesReadError, model.buildStory, model.sharedState])
+      signature = JSON.stringify([model.agents, model.devices, model.people, model.requests, model.requestReadErrors, model.unlinkedWorkCount, model.sourceHealth, model.focusAreas, model.otherAsks, model.currentPeriod, model.pastPeriods, model.goalsReadError, model.lastRuns, model.refresh, model.rules, model.ruleScopes, model.rulesLearning, model.rulesFile, model.rulesReadError, model.buildStory])
       modelSignatures.set(model, signature)
     }
     return signature
   }
 
   const currentConnectionStatus = (): ConnectionStatus =>
-    getConnectionStatus({ ...connectionEvidence, now: performance.now(), wallNow: Date.now(), where: SOURCE_KIND })
+    getConnectionStatus({ ...connectionEvidence, now: performance.now(), wallNow: Date.now() })
 
   const withConnection = (mapped: MappedWorkModel): WorkModel => {
     const model: WorkModel = { ...mapped, sourceKind: SOURCE_KIND, connection: currentConnectionStatus() }
@@ -156,32 +137,20 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
     connectionEvidence.activityReceivedAt = connectionEvidence.activityAgeAtReceipt === null ? null : performance.now()
   }
 
-  function recordSync(value: unknown, expectedVersion?: number) {
-    if (!isSyncStatus(value)) return
-    if (expectedVersion !== undefined && expectedVersion !== syncVersion) return
-    if (connectionEvidence.sync && JSON.stringify(value) === JSON.stringify(connectionEvidence.sync)) return
-    syncVersion++
-    connectionEvidence.sync = value
-    connectionEvidence.syncReceivedAt = performance.now()
-  }
-
   /** app.js `accept`: an HTTP read that began before a newer event must not renew or overwrite the feed's health evidence. */
-  function acceptSnapshot(snapshot: WorkViewSnapshot, fromEvent: boolean, expectedSyncVersion?: number): WorkModel {
+  function acceptSnapshot(snapshot: WorkViewSnapshot, fromEvent: boolean): WorkModel {
     modelVersion++
     latestSnapshot = snapshot
     latestOverviewSignature = null
     latestModel = toWorkModel(snapshot, Date.now())
-    if (sharedOwner || fromEvent || connectionEvidence.lastEventAt === null) recordSourceHealth(snapshot.source, snapshot.generatedAt)
-    recordSync(snapshot.sync, expectedSyncVersion)
+    if (fromEvent || connectionEvidence.lastEventAt === null) recordSourceHealth(snapshot.source, snapshot.generatedAt)
     return withConnection(latestModel)
   }
 
-  function acceptOverview(overview: WorkViewOverview, fromEvent: boolean, expectedSyncVersion?: number): WorkModel {
+  function acceptOverview(overview: WorkViewOverview, fromEvent: boolean): WorkModel {
     modelVersion++
     latestSnapshot = null
-    latestCloudRevision = overview.revision
-    if (sharedOwner || fromEvent || connectionEvidence.lastEventAt === null) recordSourceHealth(overview.source, overview.generatedAt)
-    recordSync(overview.sync, expectedSyncVersion)
+    if (fromEvent || connectionEvidence.lastEventAt === null) recordSourceHealth(overview.source, overview.generatedAt)
     // A transport revision does not include clock-derived labels. Compare the actual
     // compact content, before allocating the full request shapes and empty detail arrays.
     const signature = `overview:${modelSignature(overview.model)}`
@@ -235,7 +204,6 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
 
   async function readOverview(signal?: AbortSignal, assertOwnership?: () => void): Promise<WorkModel> {
     const versionBeforeRead = modelVersion
-    const syncBeforeRead = syncVersion
     let answer = await readJson(legacyMode ? WORK_VIEW_URL : WORK_VIEW_OVERVIEW_URL, signal)
     assertOwnership?.()
     if (!legacyMode && answer.response.status === 404) {
@@ -246,8 +214,8 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
     if (!answer.response.ok) throw new OverviewReadError(`The worker answered ${answer.response.status} ${answer.response.statusText}`.trim(), answer.response.status)
     // A newer accepted event, read or save wins over this response.
     if (modelVersion !== versionBeforeRead && latestModel) return withConnection(latestModel)
-    if (isOverview(answer.body)) return acceptOverview(answer.body, false, syncBeforeRead)
-    if (isWorkViewSnapshot(answer.body)) return acceptSnapshot(answer.body, false, syncBeforeRead)
+    if (isOverview(answer.body)) return acceptOverview(answer.body, false)
+    if (isWorkViewSnapshot(answer.body)) return acceptSnapshot(answer.body, false)
     throw new Error('The worker returned an unreadable work view.')
   }
 
@@ -258,21 +226,17 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
 
   /** POSTs to an origin-guarded work-view route that answers with the snapshot after the change. Anything else throws its reason. */
   function writeHeaders(): Record<string, string> {
-    return {
-      'Content-Type': 'application/json',
-      ...(sharedOwner && latestCloudRevision ? { 'X-Work-Revision': latestCloudRevision } : {}),
-    }
+    return { 'Content-Type': 'application/json' }
   }
 
-  function modelFromSave(value: unknown, newer: MappedWorkModel | null, syncBeforeSave: number): WorkModel | null {
-    if (isOverview(value)) return newer ? withConnection(newer) : acceptOverview(value, false, syncBeforeSave)
-    if (isWorkViewSnapshot(value)) return newer ? withConnection(newer) : acceptSnapshot(value, false, syncBeforeSave)
+  function modelFromSave(value: unknown, newer: MappedWorkModel | null): WorkModel | null {
+    if (isOverview(value)) return newer ? withConnection(newer) : acceptOverview(value, false)
+    if (isWorkViewSnapshot(value)) return newer ? withConnection(newer) : acceptSnapshot(value, false)
     return null
   }
 
   async function postForWorkModel(url: string, body: unknown, whatWasSaved: string, keepReceipt = false): Promise<RuleSaveResult> {
     const versionBeforeSave = modelVersion
-    const syncBeforeSave = syncVersion
     const generation = streamGeneration
     const response = await fetchImpl(url, { method: 'POST', headers: writeHeaders(), body: JSON.stringify(body) })
     let answer: unknown = null
@@ -282,14 +246,14 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
       const conflict = answer as { error?: unknown; overview?: unknown; snapshot?: unknown } | null
       const reason = conflict?.error
       const message = `${whatWasSaved} was not saved: ${typeof reason === 'string' ? reason : `the worker answered ${response.status}`}`
-      const model = modelFromSave(conflict?.overview ?? conflict?.snapshot, newer, syncBeforeSave)
+      const model = modelFromSave(conflict?.overview ?? conflict?.snapshot, newer)
       if (model) {
         lastDeliveredSignature = modelSignature(model)
         throw new SaveRefusedError(message, model)
       }
       throw new Error(message)
     }
-    const model = modelFromSave(answer, newer, syncBeforeSave)
+    const model = modelFromSave(answer, newer)
     if (!model) throw new Error(`${whatWasSaved} was saved, but the worker sent back something that is not a work snapshot. Reload to see it.`)
     lastDeliveredSignature = modelSignature(model)
     // Undo needs this write's receipt even if a newer model arrived first.
@@ -351,9 +315,8 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
   }
   const postToConversationRoute = (body: object): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
-  // Only the page this computer's worker serves can continue a conversation: a cloud-served page has no CLI here.
   const conversationContinuation: Pick<WorkDataSource, 'loadConversationContinuation' | 'continueConversation' | 'stopConversationContinuation'
-    | 'subscribeToConversationContinuations' | 'openConversationInApp'> = SOURCE_KIND !== 'local' ? {} : {
+    | 'subscribeToConversationContinuations' | 'openConversationInApp'> = {
     loadConversationContinuation: (platform, conversationSessionId) => callConversationRoute(
       `${WORK_VIEW_CONVERSATION_CONTINUATION_URL}?${new URLSearchParams({ platform, conversationSessionId })}`,
       { cache: 'no-store' }, 'read this conversation', readConversationContinuationAnswer),
@@ -404,7 +367,7 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
         const generation = streamGeneration
         const pending = (async () => {
           let model: WorkModel | null = null
-          if (waiting && !sharedOwner) {
+          if (waiting) {
             let timer: ReturnType<typeof setTimeout> | undefined
             try {
               model = await Promise.race([waiting.promise, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), bootstrapTimeoutMs) })])
@@ -434,18 +397,10 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
         && (!latestModel || (summary?.detailRevision ?? summary?.contentFingerprint) === cached.fingerprint)) {
         return summary ? mergeRequestDetail(summary, cached.request) : cached.request
       }
-      // Sync identifiers may contain thousands of UTF-8 bytes and URL escaping can triple their size.
-      // Cloud stores this exact SHA-256 key alongside the full identifier. Local workers keep their route.
-      let detailPath = '/api/work-view/requests/' + encodeURIComponent(requestId)
-      if (sharedOwner && detailPath.length > 1024) {
-        const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(requestId)))
-        const digest = btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-        detailPath = '/api/work-view/requests/by-hash/' + digest
-      }
+      const detailPath = '/api/work-view/requests/' + encodeURIComponent(requestId)
       let fingerprint = expectedFingerprint
       for (let attempt = 0; attempt < 2; attempt++) {
         const versionBeforeRead = modelVersion
-        const syncBeforeRead = syncVersion
         const query = new URLSearchParams()
         if (fingerprint) query.set('fingerprint', fingerprint)
         const { response, body } = await readJson(`${detailPath}${query.size ? `?${query}` : ''}`, signal)
@@ -454,7 +409,7 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
           const overview = (body as { overview: WorkViewOverview }).overview
           const superseded = latestModel !== null && modelVersion !== versionBeforeRead
           const model = superseded && latestModel
-            ? withConnection(latestModel) : acceptOverview(overview, false, syncBeforeRead)
+            ? withConnection(latestModel) : acceptOverview(overview, false)
           // Only the selected read may update the feed, and only if no newer model arrived in flight.
           if (!superseded) publishModel?.(model)
           const current = model.requests.find((request) => request.id === requestId)
@@ -498,7 +453,6 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
     async setRequestChecked(requestId, expectedFingerprint, checked, expectedReviewHash): Promise<ReviewResult> {
       if (!CONTENT_FINGERPRINT_PATTERN.test(expectedFingerprint)) throw new Error(`Can't check ${requestId}: its recorded version (content fingerprint) is missing`)
       const versionBeforeSave = modelVersion
-      const syncBeforeSave = syncVersion
       const generation = streamGeneration
       const response = await fetchImpl(WORK_VIEW_REVIEW_URL, {
         method: 'POST',
@@ -511,13 +465,13 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
       if (answer.kind === 'unavailable') return { outcome: 'unavailable', serverMessage: answer.serverMessage }
       const newer = latestModel && (modelVersion !== versionBeforeSave || generation !== streamGeneration) ? latestModel : null
       if (answer.kind === 'conflict') {
-        const latest = modelFromSave(answer.snapshot, newer, syncBeforeSave) ?? await localSource.loadWorkModel()
+        const latest = modelFromSave(answer.snapshot, newer) ?? await localSource.loadWorkModel()
         const latestFingerprint = latest.requests.find((request) => request.id === requestId)?.contentFingerprint
         return conflictReason(expectedFingerprint, latestFingerprint) === 'refused'
           ? { outcome: 'refused', serverMessage: answer.serverMessage, model: latest }
           : { outcome: 'changed-while-reading', model: latest, serverMessage: answer.serverMessage }
       }
-      const model = modelFromSave(answer.snapshot, newer, syncBeforeSave)
+      const model = modelFromSave(answer.snapshot, newer)
       if (!model) throw new Error('The local review was saved, but the worker sent back something that is not a work snapshot. Reload to see it.')
       lastDeliveredSignature = modelSignature(model)
       return { outcome: 'saved', model, ...(answer.save ? { save: answer.save } : {}) }
@@ -552,7 +506,7 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
     markAgentFinished: async (agentId) => (await postForWorkModel(WORK_VIEW_MARK_AGENT_FINISHED_URL, { agentGroupId: agentId }, 'Marking the agent finished')).model,
 
     subscribeToLiveUpdates(onWorkModel, onConnectionChange) {
-      const stopActivity = startViewerActivity({ ...options.activityOptions, enabled: SOURCE_KIND === 'local', fetchImpl })
+      const stopActivity = startViewerActivity({ ...options.activityOptions, enabled: true, fetchImpl })
       const generation = ++streamGeneration
       let resolveFirst!: (model: WorkModel | null) => void
       firstEvent = { promise: new Promise((resolve) => { resolveFirst = resolve }), resolve: (model) => resolveFirst(model) }
@@ -575,7 +529,6 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
       publishModel = sendIfChanged
 
       let stream: EventSource | null = null
-      let sessionRejected = false
       let reopenTimer: ReturnType<typeof setTimeout> | undefined
       const scheduleReconnect = (failed: EventSource) => {
         if (generation !== streamGeneration || stream !== failed) return
@@ -584,7 +537,6 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
         connectionEvidence.transportConnected = false
         connectionEvidence.reconnecting = true
         reportConnection()
-        if (pageHidden()) return
         clearTimeout(reopenTimer)
         const delay = reopenDelay
         reopenDelay = Math.min(reopenDelay * 2, MAX_REOPEN_DELAY_MS)
@@ -592,11 +544,9 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
       }
       const openStream = () => {
         reopenTimer = undefined
-        if (generation !== streamGeneration || sessionRejected || pageHidden() || stream) return
+        if (generation !== streamGeneration || stream) return
         lastFrameAt = performance.now()
-        const query = new URLSearchParams({ view: 'overview' })
-        if (sharedOwner) query.set('session', sharedOwner)
-        const currentStream = createEventSource(`${WORK_VIEW_EVENTS_URL}?${query}`)
+        const currentStream = createEventSource(`${WORK_VIEW_EVENTS_URL}?view=overview`)
         stream = currentStream
         const current = () => generation === streamGeneration && stream === currentStream
         stream.onopen = () => {
@@ -612,53 +562,11 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
           if (reopened || latestModel !== null) tellConversationContinuationListeners('live-updates-reconnected')
           if (reopened) notifyReviewStackChanged()
         }
-        if (sharedOwner) {
-          // The stream's cookie was captured when it opened. A fresh owner-pinned request
-          // must authorize every update, including updates announced during another read.
-          let refreshing = false
-          let pending = false
-          const refreshFromHint = async () => {
-            pending = true
-            if (refreshing) return
-            refreshing = true
-            try {
-              while (pending && current()) {
-                pending = false
-                const model = await readOverview(undefined, () => { if (!current()) throw abortError() })
-                if (!current()) return
-                markEventReceived()
-                reopenDelay = STREAM_REOPEN_AFTER_MS
-                waiting.resolve(model)
-                sendIfChanged(model)
-                reportConnection()
-              }
-            } catch (error) {
-              if (!current()) return
-              // Authorization failures are handled by the owner-pinned session wrapper.
-              // Recover a missed hint after a transient read failure by reopening the
-              // stream, whose initial hint requires a new authorized overview read.
-              if (error instanceof OverviewReadError && [401, 403, 409].includes(error.status)) {
-                sessionRejected = true
-                currentStream.close()
-                stream = null
-                connectionEvidence.transportConnected = false
-                connectionEvidence.reconnecting = false
-                reportConnection()
-                notifySharedViewer('cmem:session-check')
-              } else scheduleReconnect(currentStream)
-            }
-            finally { refreshing = false }
-          }
-          stream.addEventListener('work-view-changed', () => {
-            if (!current()) return
-            notifyReviewStackChanged()
-            void refreshFromHint()
-          })
-        } else stream.addEventListener('review-stack-changed', () => {
+        stream.addEventListener('review-stack-changed', () => {
           if (current()) notifyReviewStackChanged()
         })
         stream.addEventListener('work-view', (event) => {
-          if (sharedOwner || !current()) return
+          if (!current()) return
           applySseFrame<unknown>('work-view', (event as MessageEvent).data, (snapshot) => {
             if (!isWorkViewSnapshot(snapshot)) return
             markEventReceived()
@@ -671,7 +579,7 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
           })
         })
         stream.addEventListener('work-view-overview', (event) => {
-          if (sharedOwner || !current()) return
+          if (!current()) return
           applySseFrame<unknown>('work-view-overview', (event as MessageEvent).data, (overview) => {
             if (!isOverview(overview)) return
             markEventReceived()
@@ -685,49 +593,24 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
         stream.addEventListener('heartbeat', (event) => {
           if (!current()) return
           applySseFrame<Record<string, unknown>>('heartbeat', (event as MessageEvent).data, (frame) => {
-            const beat = frame as { source?: WorkViewSource; at?: string; sync?: SyncStatusForDisplay }
-            if (sharedOwner) {
-              if (!beat.at || !Number.isFinite(Date.parse(beat.at))) return
-              markEventReceived()
-              // A successful durable-head check confirms that the last authorized model is current.
-              if (connectionEvidence.sourceConnected && connectionEvidence.lastSuccessfulCheckAt) {
-                connectionEvidence.lastSuccessfulCheckAt = beat.at
-                connectionEvidence.lastSuccessfulCheckReceivedAt = performance.now()
-              }
-              reportConnection()
-              return
-            }
+            const beat = frame as { source?: WorkViewSource; at?: string }
             if (typeof beat.source?.connected !== 'boolean') return
             markEventReceived()
             recordSourceHealth(beat.source, beat.at)
-            recordSync(beat.sync)
-            reportConnection()
-          })
-        })
-        stream.addEventListener('sync_status', (event) => {
-          if (sharedOwner || !current()) return
-          applySseFrame<Record<string, unknown>>('sync_status', (event as MessageEvent).data, (frame) => {
-            if (!isSyncStatus(frame.sync)) return
-            // A sync diagnostic is not evidence that the work projection was read successfully.
-            recordSync(frame.sync)
             reportConnection()
           })
         })
         // An exchange sent from My Work started or ended. The notice names it and its state only: the row it concerns
         // reads the rest through the guarded read. Like a sync diagnostic, it is no evidence about the work projection.
         stream.addEventListener('conversation-continuation', (event) => {
-          if (sharedOwner || !current()) return
+          if (!current()) return
           applySseFrame('conversation-continuation', (event as MessageEvent).data, (frame: Record<string, unknown>) => {
             const notice = readConversationContinuationNotice(frame)
             if (notice) tellConversationContinuationListeners(notice)
           }, (frame) => readConversationContinuationNotice(frame) !== null)
         })
-        if (sharedOwner) stream.addEventListener('session-ended', () => {
-          if (current()) notifySharedViewer('cmem:session-ended')
-        })
         stream.onerror = () => {
           if (!current()) return
-          if (sharedOwner) notifySharedViewer('cmem:session-check')
           waiting.resolve(null)
           connectionEvidence.transportConnected = false
           connectionEvidence.reconnecting = true
@@ -737,28 +620,7 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
           if (currentStream.readyState === 2 /* EventSource.CLOSED */) scheduleReconnect(currentStream)
         }
       }
-      if (!pageHidden()) openStream()
-
-      // Cloud only. Hidden: close the stream and cancel a pending reopen (so none can open while hidden);
-      // the local label-aging timer below also skips its work. Shown: reopen the stream, whose first event is the current overview
-      // (WorkViewRoutes sends it on every new stream). No delay and no threshold: a quick tab switch just reconnects,
-      // and Fly takes minutes to stop a machine. A machine that slept answers 503 through the gate while its worker
-      // boots; the stream's error handler reopens it until the worker answers.
-      const followVisibility = () => {
-        if (generation !== streamGeneration) return
-        if (pageHidden()) {
-          clearTimeout(reopenTimer)
-          reopenTimer = undefined
-          stream?.close()
-          stream = null
-          connectionEvidence.transportConnected = false
-          connectionEvidence.reconnecting = true
-          reportConnection()
-          return
-        }
-        if (!stream && reopenTimer === undefined) openStream()
-      }
-      visibility?.addEventListener('visibilitychange', followVisibility)
+      openStream()
 
       // A silent transport can hang before opening or during native EventSource retry.
       // Bound both connecting and connected attempts by the time since opening or
@@ -766,20 +628,18 @@ export function createLocalSource(options: LocalSourceOptions = {}): WorkDataSou
       // A live heartbeat with stale source data is not a transport failure.
       const connectionTimer = setInterval(() => {
         if (generation !== streamGeneration) return
-        if (stream && !pageHidden()
-          && performance.now() - lastFrameAt > LOCAL_FEED_STALE_AFTER_MS) {
+        if (stream && performance.now() - lastFrameAt > LOCAL_FEED_STALE_AFTER_MS) {
           scheduleReconnect(stream)
         } else reportConnection()
       }, CONNECTION_TICK_MS)
       // Legacy snapshots contain epochs we can age locally. Compact streams send minute remaps.
       const agingTimer = setInterval(() => {
-        if (!pageHidden() && latestSnapshot) sendIfChanged(withConnection(toWorkModel(latestSnapshot, Date.now())))
+        if (latestSnapshot) sendIfChanged(withConnection(toWorkModel(latestSnapshot, Date.now())))
       }, AGING_TICK_MS)
 
       return () => {
         waiting.resolve(null)
         clearTimeout(reopenTimer)
-        visibility?.removeEventListener('visibilitychange', followVisibility)
         stream?.close()
         clearInterval(connectionTimer)
         clearInterval(agingTimer)

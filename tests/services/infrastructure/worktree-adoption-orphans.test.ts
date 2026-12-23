@@ -199,7 +199,7 @@ describe('orphaned worktree adoption (#2864)', () => {
         expect(result.errors).toEqual([]);
         expect(result.orphanedWorktrees).toEqual(['workspace/workspace']);
         expect(mergedInto(dbPath, id)).toBe('workspace');
-        expect(remappedProjects(dbPath)).toEqual(['workspace/workspace']);
+        expect(remappedProjects(dbPath)).toEqual([]);
       } finally {
         if (saved === undefined) delete process.env.CLAUDE_MEM_PROJECT_ENVIRONMENTS;
         else process.env.CLAUDE_MEM_PROJECT_ENVIRONMENTS = saved;
@@ -439,12 +439,6 @@ describe('orphaned worktree adoption (#2864)', () => {
     expect(mergedInto(dbPath, doubledObsId)).toBe('app');
     expect(mergedInto(dbPath, repoObsId)).toBeNull();
 
-    const verify = new SessionStore(dbPath);
-    const ops = (verify.db.prepare('SELECT body FROM sync_outbox').all() as Array<{ body: string }>)
-      .map(op => JSON.parse(op.body))
-      .filter(op => op.op === 'remap_project');
-    verify.close();
-    expect(ops.map(op => op.where.project)).toEqual(['app/app']);
   }, 30_000);
 });
 
@@ -506,7 +500,7 @@ describe('adoption only trusts a gone checkout for folder-derived keys (gate P1-
     await adoptMergedWorktreesForAllKnownRepos({ dataDirectory });
 
     expect(mergedInto(dbPath, worktreeObsId)).toBe('acme');
-    expect(remappedProjects(dbPath)).toEqual(['acme/api']);
+    expect(remappedProjects(dbPath)).toEqual([]);
   }, 30_000);
 
   // Sessions record their checkout since sdk_sessions.cwd (v53). Rows written

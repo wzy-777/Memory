@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { focusReturnFallback } from '@/components/ui/interaction-behavior'
-import { isServedFromCloud } from '@/live/served-from'
 import { FOCUS_FROM_CODE_CLASS_NAME } from '@/lib/paged-rows'
 import { MEMORY_PLACE } from '../../../app-places'
 import { AppBottomBar, AppTopBar, usePageHeadingBeforeLoad } from './app-bar'
@@ -45,7 +44,7 @@ export function useHeadingTakesFocusWhenLayoutChanges(layout: string | null) {
 const COLUMN_WIDTH: Record<PageColumn, string> = { page: 'max-w-page', compact: 'max-w-compact', reading: 'max-w-reading' }
 
 /**
- * `above`: what sits over the bar (the cloud trial banner, an offer, the sample strip). `heading`: the page's h1;
+ * `above`: what sits over the bar (the sample strip). `heading`: the page's h1;
  * `headingInPage`: the page draws its own h1 inside its head (a focus area's page, whose name
  * sits beside its picture), so the frame draws none and `heading` only names the page while it loads; `aboveHeading` and `belowHeading` sit
  * right over and under it (a page's crumb, the failure line), and `headingAside` at its right on the same line (the
@@ -134,14 +133,13 @@ export function ShellLoading() {
 /**
  * The first read failed (Codex D14, mockup `unavailable`; G17): what did not answer in one plain sentence, then "Try
  * again" (the screen's one primary, G1) and Memory, which the same worker serves as its own page, on this computer and
- * behind the cloud viewer's gate alike (services/viewer-host/src/gate.ts); the raw cause folds under Technical details.
+ * The raw cause folds under Technical details.
  * Announced as an alert. No automatic retry: the person decides. `focusRetry`: this screen came back after the person
  * pressed Try again, so focus goes back to that button instead of staying on the page body.
  */
 export function ShellReadError({ cause, onRetry, focusRetry = false }: { cause: string; onRetry: () => void; focusRetry?: boolean }) {
   const { t } = useI18n()
   const heading = usePageHeadingBeforeLoad()
-  const cloud = isServedFromCloud(window.location.hostname)
   const retryRef = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (focusRetry) retryRef.current?.focus() }, [focusRetry])
   return (
@@ -150,7 +148,7 @@ export function ShellReadError({ cause, onRetry, focusRetry = false }: { cause: 
         <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground"><CircleAlertIcon aria-hidden="true" className="size-5" /></span>
         <h2 className="text-2xl font-semibold tracking-tight">{t('Local work couldn’t load')}</h2>
         <p className="text-muted-foreground">
-          {cloud ? t('Your cloud viewer didn’t answer. Try again in a moment.') : t('The worker on this computer didn’t answer. It may be restarting.')}
+          {t('The worker on this computer didn’t answer. It may be restarting.')}
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button ref={retryRef} onClick={onRetry}><RefreshCwIcon aria-hidden="true" />{t('Try again')}</Button>

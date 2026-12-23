@@ -45,7 +45,7 @@ if (originalOsDefault) {
 }
 mock.module('os', () => scopedOs);
 mock.module('node:os', () => scopedOs);
-const keys = ['CLAUDE_MEM_DATA_DIR', 'CLAUDE_CONFIG_DIR', 'PI_CODING_AGENT_DIR', 'DSH_HOME', 'PATH', 'CLAUDE_MEM_SERVER_DATABASE_URL',
+const keys = ['CLAUDE_MEM_DATA_DIR', 'CLAUDE_CONFIG_DIR', 'DSH_HOME', 'PATH', 'CLAUDE_MEM_SERVER_DATABASE_URL',
   'CODEX_HOME', 'KIMI_CODE_HOME', 'OPENCODE_CONFIG_DIR', 'GROK_BOT_AGENT_DATA'];
 const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
 // Host directory overrides must use this fixture's isolated home too.
@@ -55,14 +55,12 @@ delete process.env.OPENCODE_CONFIG_DIR;
 const priorTTY = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
 Object.defineProperty(process.stdin, 'isTTY', { configurable: true, value: true });
 const data = join(fixture, 'data');
-const piDir = join(fixture, 'pi');
 const dshDir = join(fixture, 'dsh');
 const bin = join(fixture, 'bin');
 mkdirSync(data, { recursive: true });
 mkdirSync(bin, { recursive: true });
 process.env.CLAUDE_MEM_DATA_DIR = data;
 process.env.CLAUDE_CONFIG_DIR = join(fixture, 'claude');
-process.env.PI_CODING_AGENT_DIR = piDir;
 process.env.DSH_HOME = dshDir;
 // Grok Bot's agent-data lookup reads HOME, XDG_DATA_HOME and /home/box, not the scoped homedir(): name a missing folder.
 process.env.GROK_BOT_AGENT_DATA = join(fixture, 'grok-bot');
@@ -87,15 +85,13 @@ const cliPaths = await import('../../src/npx-cli/utils/paths.js');
 // This suite imports source modules; package-path resolution belongs to the built CLI.
 const packageVersion = JSON.parse(readFileSync(join(import.meta.dir, '..', '..', 'package.json'), 'utf8')).version;
 const readVersion = spyOn(cliPaths, 'readPluginVersion').mockReturnValue(packageVersion);
-let selectedHosts = ['pi', 'dsh'];
+let selectedHosts = ['dsh'];
 let runtimeChoice: 'worker' | 'server' = 'server';
 let hostOffers = 0;
 let initialHosts: string[] = [];
 let taskBatches = 0;
 let bootstrapCalls = 0;
 let httpCalls = 0;
-let piCalls = 0;
-let piResult = 0;
 let dshResult = 0;
 let profiles: Array<string | undefined> = [];
 const lines: string[] = [];
@@ -128,9 +124,6 @@ mock.module('../../src/services/hooks/server-bootstrap.js', () => ({
   revokeServerApiKey: async () => { throw new Error('Unexpected server-key revocation'); },
   persistServerSettings: () => true,
 }));
-mock.module('../../src/services/integrations/PiInstaller.js', () => ({
-  installPiExtension: () => { piCalls++; return piResult; },
-}));
 mock.module('../../src/services/integrations/DeepSeekHarnessInstaller.js', () => ({
   installDeepSeekHarness: async (profile?: string) => { profiles.push(profile); return dshResult; },
 }));
@@ -153,11 +146,11 @@ let original: Buffer;
 // left the mode untouched rather than a hardcoded 0o600.
 let provisionedMode: number;
 beforeEach(() => {
-  for (const root of [piDir, dshDir]) { rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true }); }
+  for (const root of [dshDir]) { rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true }); }
   rmSync(join(bin, 'claude'), { force: true });
-  selectedHosts = ['pi', 'dsh']; runtimeChoice = 'server';
+  selectedHosts = ['dsh']; runtimeChoice = 'server';
   hostOffers = 0; taskBatches = 0; bootstrapCalls = 0; httpCalls = 0;
-  piCalls = 0; piResult = 0; dshResult = 0; profiles = []; initialHosts = [];
+  dshResult = 0; profiles = []; initialHosts = [];
   lines.length = 0; loadSettings.mockClear(); exit.mockClear();
   original = Buffer.from(JSON.stringify({
     theme: 'keep-peer',
@@ -201,22 +194,21 @@ function expectUnchangedServerBoundary(): void {
   expect(bootstrapCalls).toBe(0);
   expect(httpCalls).toBe(0);
   expect(taskBatches).toBe(0);
-  expect(piCalls).toBe(0);
   expect(profiles).toEqual([]);
 }
 describe('combined public installer runtime boundary', () => {
-  for (const ide of ['pi', 'pi-mono', 'dsh', 'deepseek-harness']) {
+  for (const ide of ['dsh', 'deepseek-harness']) {
     for (const runtime of ['server', 'server-beta'] as const) {
       it('refuses explicit ' + ide + '/' + runtime + ' before provider loading and server mutation', async () => {
         await expect(runInstallCommand({ ide, runtime, provider: 'openrouter', serverUrl: 'https://never.example.invalid' }))
           .rejects.toThrow('EXIT_1');
         expect(loadSettings).not.toHaveBeenCalled();
         expectUnchangedServerBoundary();
-        expect(lines.join('\n')).toContain('require --runtime worker');
+        expect(lines.join('\n')).toContain('requires --runtime worker');
       });
     }
   }
-  for (const hosts of [['pi'], ['dsh'], ['pi', 'dsh'], ['claude-code', 'pi'], ['opencode', 'dsh']]) {
+  for (const hosts of [['dsh'], ['claude-code', 'dsh'], ['opencode', 'dsh']]) {
     it('refuses interactive server for ' + hosts.join('+') + ' before persistence/bootstrap', async () => {
       selectedHosts = hosts;
       await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('EXIT_1');
@@ -244,7 +236,7 @@ describe('combined public installer runtime boundary', () => {
     expect(bootstrapCalls).toBe(1); expect(httpCalls).toBe(0);
   });
 });
-describe.skipIf(process.platform === 'win32')('real Pi+DSH detection and public selection', () => {
+describe.skipIf(process.platform === 'win32')('real DSH detection and public selection', () => {
   it('recognizes Roo Code by the extension ID in its marketplace manifest', () => {
     const extension = join(hostHome, '.vscode', 'extensions', 'rooveterinaryinc.roo-cline-3.53.0');
     mkdirSync(extension, { recursive: true });
@@ -254,29 +246,17 @@ describe.skipIf(process.platform === 'win32')('real Pi+DSH detection and public 
       rmSync(extension, { recursive: true, force: true });
     }
   });
-  it('detects both configured harness roots in detector order without Claude', async () => {
+  it('detects the configured harness root without Claude', async () => {
     const detected = detectInstalledIDEs();
-    expect(detected.find(ide => ide.id === 'pi')?.detected).toBe(true);
     expect(detected.find(ide => ide.id === 'dsh')?.detected).toBe(true);
     expect(detected.find(ide => ide.id === 'claude-code')?.detected).toBe(false);
-    expect(initialIDESelection(detected).filter(id => id === 'pi' || id === 'dsh')).toEqual(['pi', 'dsh']);
+    expect(initialIDESelection(detected).filter(id => id === 'dsh')).toEqual(['dsh']);
     await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('EXIT_1');
-    expect(initialHosts).toContain('pi'); expect(initialHosts).toContain('dsh');
+    expect(initialHosts).toContain('dsh');
     expect(initialHosts).not.toContain('claude-code');
     expect(hostOffers).toBe(0); expectUnchangedServerBoundary();
   });
-  for (const only of ['pi', 'dsh']) {
-    it('preselects the actual ' + only + '-only installation without offering Claude', async () => {
-      rmSync(only === 'pi' ? dshDir : piDir, { recursive: true, force: true });
-      selectedHosts = [only];
-      await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('EXIT_1');
-      expect(initialHosts.filter(id => id === 'pi' || id === 'dsh')).toEqual([only]);
-      expect(initialHosts).not.toContain('claude-code');
-      expect(hostOffers).toBe(0); expectUnchangedServerBoundary();
-    });
-  }
   it('keeps the no-agent Claude fallback and asks before installing the missing host', async () => {
-    rmSync(piDir, { recursive: true, force: true });
     rmSync(dshDir, { recursive: true, force: true });
     selectedHosts = ['claude-code']; runtimeChoice = 'worker';
     await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('OWNED_TASK_BOUNDARY');
@@ -284,7 +264,7 @@ describe.skipIf(process.platform === 'win32')('real Pi+DSH detection and public 
     expect(hostOffers).toBe(1); expect(httpCalls).toBe(0);
   });
   it('does not offer missing Claude when it was not selected', async () => {
-    selectedHosts = ['pi'];
+    selectedHosts = ['dsh'];
     await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('EXIT_1');
     expect(hostOffers).toBe(0);
   });
@@ -295,17 +275,16 @@ describe.skipIf(process.platform === 'win32')('real Pi+DSH detection and public 
   });
   it('does not offer a Claude host already detected in the owned command PATH', async () => {
     writeFileSync(join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-    selectedHosts = ['claude-code', 'pi'];
+    selectedHosts = ['claude-code'];
     await expect(runInstallCommand({ provider: 'claude' })).rejects.toThrow('EXIT_1');
     expect(hostOffers).toBe(0); expect(initialHosts).toContain('claude-code');
   });
 });
 describe('combined public integration dispatch and partial summaries', () => {
-  it('dispatches Pi and the requested DSH profile without changing provider choices', async () => {
+  it('dispatches the requested DSH profile without changing provider choices', async () => {
     const summary = createInstallSummary();
-    await makeIDETask('pi', summary)!.task(() => {});
     await makeIDETask('dsh', summary, 'review')!.task(() => {});
-    expect(piCalls).toBe(1); expect(profiles).toEqual(['review']);
+    expect(profiles).toEqual(['review']);
     expect(summary.failedIDEs).toEqual([]); expect(summary.warnings).toEqual([]);
     expect(readFileSync(settingsPath)).toEqual(original);
   });
@@ -319,18 +298,6 @@ describe('combined public integration dispatch and partial summaries', () => {
     expect(summary.warnings).toHaveLength(1);
     expect(line).toContain('transcript setup incomplete');
     expect(output.join('\n')).toContain('--dsh-profile review');
-  });
-  it('retains Pi failure with DSH success as a visible per-host partial outcome', async () => {
-    piResult = 1;
-    const summary = createInstallSummary();
-    const piLine = await makeIDETask('pi', summary)!.task(() => {});
-    const dshLine = await makeIDETask('dsh', summary, 'review')!.task(() => {});
-    const output: string[] = [];
-    flushSummary(summary, value => output.push(value));
-    expect(summary.failedIDEs).toEqual(['pi']);
-    expect(piLine).toContain('failed'); expect(dshLine).toContain('installed');
-    expect(output.join('\n')).toContain('Pi');
-    expect(profiles).toEqual(['review']);
   });
 });
 

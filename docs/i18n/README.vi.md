@@ -181,14 +181,13 @@ Hoặc cài đặt cho OMP (Oh My Pi):
 npx claude-mem install --ide omp
 ```
 
-Hoặc cài đặt extension Pi gốc hoặc plugin DeepSeek Harness:
+Hoặc cài đặt plugin DeepSeek Harness:
 
 ```bash
-npx claude-mem install --ide pi
 npx claude-mem install --ide dsh --dsh-profile tui
 ```
 
-Pi và DeepSeek Harness dùng worker runtime. Xem [thiết lập native harness](../native-harness-integrations.md) để biết cách ghi nhận, truy xuất và khắc phục sự cố.
+DeepSeek Harness dùng worker runtime. Xem [thiết lập native harness](../native-harness-integrations.md) để biết cách ghi nhận, truy xuất và khắc phục sự cố.
 
 Hoặc cài đặt từ plugin marketplace ngay trong Claude Code:
 
@@ -202,26 +201,15 @@ Khởi động lại Claude Code. Ngữ cảnh từ các phiên trước sẽ t�
 
 > **Lưu ý:** Claude-Mem cũng được phát hành trên npm, nhưng `npm install -g claude-mem` chỉ cài **SDK/thư viện**: lệnh này không đăng ký hook của plugin và không thiết lập worker service. Hãy luôn cài đặt bằng `npx claude-mem install` hoặc các lệnh `/plugin` ở trên.
 
-### 🦞 OpenClaw Gateway
-
-Cài đặt claude-mem làm plugin bộ nhớ lâu dài trên các gateway [OpenClaw](https://openclaw.ai) chỉ với một lệnh:
-
-```bash
-curl -fsSL https://install.cmem.ai/openclaw.sh | bash
-```
-
-Trình cài đặt lo phần phụ thuộc, thiết lập plugin, cấu hình nhà cung cấp AI, khởi động worker, và tùy chọn gửi luồng quan sát theo thời gian thực đến Telegram, Discord, Slack và nhiều nền tảng khác. Xem [hướng dẫn tích hợp OpenClaw](https://docs.claude-mem.ai/openclaw-integration) để biết chi tiết.
-
 **Tính năng chính:**
 
 - 🧠 **Bộ nhớ lâu dài** - Ngữ cảnh được giữ lại qua các phiên làm việc
 - 📊 **Truy xuất theo từng lớp (Progressive Disclosure)** - Truy xuất bộ nhớ theo từng lớp, thấy rõ chi phí token
 - 🔍 **Tìm kiếm thông minh (Smart Search, mặc định)** - Truy vấn lịch sử dự án bằng skill mem-search ba bước
 - 🖥️ **Local My Work** - Yêu cầu đang chạy, tiến độ, các bước bàn giao cho người và hàng đợi review đã lưu, tại URL worker in ra khi khởi động. [Hướng dẫn](https://docs.claude-mem.ai/usage/my-work). Bộ nhớ, phiên làm việc và cài đặt vẫn nằm ở `/viewer`.
-- 👥 **TeamBrain** - Không gian làm việc chung (tùy chọn) bên cạnh My Work, với danh sách công việc thật của nhóm, ghi nhận từng thành viên và các phát hiện được liên kết. Mỗi người tự chọn những gì muốn chia sẻ; yêu cầu cá nhân và ghi chú review được giữ riêng. [Thiết lập nhóm](https://cmem.ai/teambrain/start).
 - 💻 **Skill cho Claude Desktop** - Tìm kiếm bộ nhớ từ các cuộc trò chuyện trên Claude Desktop
 - 🔒 **Kiểm soát quyền riêng tư** - Dùng thẻ `<private>` để không lưu nội dung nhạy cảm
-- 🖼️ **Ảnh chụp màn hình (bật theo mặc định, tắt bằng công tắc "Keep images")** - Lưu bản chuyển đổi của ảnh chụp màn hình từ công cụ trong `~/.claude-mem/media-v1/` và hiển thị trong My Work, chỉ tải lên cmem.ai khi bật Cloud Sync, và chỉ gửi cho mô hình observer khi bật riêng tính năng suy luận hình ảnh ([chi tiết](https://docs.claude-mem.ai/configuration#screenshots-and-images))
+- 🖼️ **Ảnh chụp màn hình (bật theo mặc định, tắt bằng công tắc "Keep images")** - Lưu bản chuyển đổi của ảnh chụp màn hình từ công cụ trong `~/.claude-mem/media-v1/` và hiển thị trong My Work, và chỉ gửi cho mô hình observer khi bật riêng tính năng suy luận hình ảnh ([chi tiết](https://docs.claude-mem.ai/configuration#screenshots-and-images))
 - ⚙️ **Cấu hình ngữ cảnh** - Kiểm soát chi tiết ngữ cảnh nào được đưa vào
 - 🤖 **Hoạt động tự động** - Không cần thao tác thủ công
 - 🔗 **Trích dẫn** - Tham chiếu các quan sát trước đây bằng ID qua worker API, hoặc xem tất cả trong web viewer
@@ -237,7 +225,6 @@ Trình cài đặt lo phần phụ thuộc, thiết lập plugin, cấu hình nh
 - **[Hướng dẫn cài đặt](https://docs.claude-mem.ai/installation)** - Bắt đầu nhanh và cài đặt nâng cao
 - **[Hướng dẫn sử dụng](https://docs.claude-mem.ai/usage/getting-started)** - Claude-Mem tự động hoạt động như thế nào
 - **[Công cụ tìm kiếm](https://docs.claude-mem.ai/usage/search-tools)** - Truy vấn lịch sử dự án bằng ngôn ngữ tự nhiên
-- **[Cloud Sync](https://docs.claude-mem.ai/cloud-sync)** - Sao lưu bộ nhớ lên cmem.ai, không cần daemon: worker đồng bộ ngay khi ghi
 
 ### Thực hành tốt nhất
 

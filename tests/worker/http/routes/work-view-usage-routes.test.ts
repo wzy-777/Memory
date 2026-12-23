@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import express from 'express';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
@@ -9,6 +9,7 @@ import { WorkViewRoutes } from '../../../../src/services/worker/http/routes/Work
 import { __resetTelemetryForTests } from '../../../../src/services/telemetry/telemetry.js';
 import { getOrCreateAnonymousDistinctId, getOrCreateInstallId } from '../../../../src/services/telemetry/consent.js';
 import { postHogCaptureCalls } from '../../../preload';
+import { removeTempDir } from '../../../helpers/temp-dir.ts';
 
 // The viewer reports which page it opened on and which page it switched to; the worker counts that through its
 // own PostHog client (tests/preload.ts mocks posthog-node), so the page loads no analytics SDK and the usual
@@ -46,7 +47,7 @@ beforeEach(async () => {
 afterEach(async () => {
   routes.close();
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-  rmSync(directory, { recursive: true, force: true });
+  await removeTempDir(directory);
   for (const key of ENV_KEYS) {
     if (savedEnv[key] === undefined) delete process.env[key];
     else process.env[key] = savedEnv[key];
@@ -91,32 +92,10 @@ describe('My Work usage telemetry', () => {
     expect(captured()).toHaveLength(0);
   });
 
-  it('counts the hosted offer\'s plans click after setup, with only the kept Cloud Sync plan', async () => {
-    // No installer setup session exists here (setup-session.json is absent), as after the installer has exited.
-    expect((await report({ event: 'view_hosted_plans', cloudSyncOffer: 'cloud_sync_monthly' })).status).toBe(204);
-    expect((await report({ event: 'view_hosted_plans' })).status).toBe(204);
-    const [withPlan, plain] = captured();
-    expect(withPlan.event).toBe('work_view_hosted_plans_viewed');
-    expect(withPlan.properties.cloud_sync_offer).toBe('cloud_sync_monthly');
-    expect(withPlan.properties.viewer_host).toBe('local');
-    expect(withPlan.properties.$process_person_profile).toBe(false);
-    expect(plain.event).toBe('work_view_hosted_plans_viewed');
-    expect(plain.properties.cloud_sync_offer).toBeUndefined();
-    expect(captured()).toHaveLength(2);
-  });
-
-  it('refuses a plans click with an unknown plan or any extra field', async () => {
-    expect((await report({ event: 'view_hosted_plans', cloudSyncOffer: 'lifetime' })).status).toBe(400);
-    expect((await report({ event: 'view_hosted_plans', setup_flow_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })).status).toBe(400);
-    expect((await report({ event: 'view_hosted_plans', price: '$20' })).status).toBe(400);
-    expect(captured()).toHaveLength(0);
-  });
-
   it('sends nothing with telemetry off, and still answers the page', async () => {
     process.env.CLAUDE_MEM_TELEMETRY = '0';
     __resetTelemetryForTests();
     expect((await report({ event: 'opened', view: 'rules' })).status).toBe(204);
-    expect((await report({ event: 'view_hosted_plans', cloudSyncOffer: 'cloud_sync_annual' })).status).toBe(204);
     expect(captured()).toHaveLength(0);
   });
 });

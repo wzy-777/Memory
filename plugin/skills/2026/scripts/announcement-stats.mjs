@@ -18,7 +18,7 @@ const onFailure = code => { status = code; };
 try {
   // Never attach an earlier snapshot to a changed file. A subsequent
   // eligible hook can scan again without holding up this session.
-  const snapshot = readYear(path, now, { titles: false, cloud: 'none', onEligible, onFailure }).views.standard;
+  const snapshot = readYear(path, now, { titles: false, onEligible, onFailure }).views.standard;
   if (announcement.statsKey(root) === key) view = snapshot;
 } catch (error) {
   // Keep the eligibility byte separate. Never send SQLite or filesystem errors through a pipe.

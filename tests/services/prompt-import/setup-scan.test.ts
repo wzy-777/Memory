@@ -122,7 +122,6 @@ describe('setup prompt scan', () => {
       'claude-code': [true, true, null],
       codex: [true, false, 'not installed: `codex` is not on PATH'],
       'gemini-cli': [true, false, reason],
-      'antigravity-cli': [true, null, null],
       opencode: [true, null, null],
     });
   });
@@ -134,12 +133,11 @@ describe('setup prompt scan', () => {
     scan.start();
     const state = await scan.finished();
 
-    expect(state).toMatchObject({ phase: 'done', done: true, percent: 100, added: 13, error: null, skippedSources: 0 });
+    expect(state).toMatchObject({ phase: 'done', done: true, percent: 100, added: 11, error: null, skippedSources: 0 });
     expect(counts(state)).toEqual({
       'claude-code': { prompts: 5, fromMemory: 0, fromTranscripts: 5 },
       codex: { prompts: 1, fromMemory: 0, fromTranscripts: 1 },
       'gemini-cli': { prompts: 4, fromMemory: 0, fromTranscripts: 4 },
-      'antigravity-cli': { prompts: 2, fromMemory: 0, fromTranscripts: 2 },
       opencode: { prompts: 1, fromMemory: 0, fromTranscripts: 1 },
     });
     expect(events.map(event => event.phase)).toEqual(expect.arrayContaining(['reading', 'checking', 'saving', 'done']));
@@ -155,7 +153,7 @@ describe('setup prompt scan', () => {
     const again = await scan.finished();
     expect(again.added).toBe(0);
     expect(counts(again)).toEqual(counts(state));
-    expect((store.db.prepare('SELECT COUNT(*) AS n FROM user_prompts').get() as { n: number }).n).toBe(13);
+    expect((store.db.prepare('SELECT COUNT(*) AS n FROM user_prompts').get() as { n: number }).n).toBe(11);
   });
 
   it('upgrade: prompts the hooks already recorded are matched, never stored twice, and counted as from memory', async () => {
@@ -170,12 +168,11 @@ describe('setup prompt scan', () => {
     scan.start();
     const state = await scan.finished();
 
-    expect(state.added).toBe(9);
+    expect(state.added).toBe(7);
     expect(counts(state)).toEqual({
       'claude-code': { prompts: 6, fromMemory: 4, fromTranscripts: 2 },
       codex: { prompts: 1, fromMemory: 1, fromTranscripts: 0 },
       'gemini-cli': { prompts: 4, fromMemory: 0, fromTranscripts: 4 },
-      'antigravity-cli': { prompts: 2, fromMemory: 0, fromTranscripts: 2 },
       opencode: { prompts: 1, fromMemory: 0, fromTranscripts: 1 },
     });
     expect(promptRows(CLAUDE_SESSION).map(row => [row.prompt_text, row.native_prompt_id])).toEqual([
@@ -195,198 +192,16 @@ describe('setup prompt scan', () => {
     expect(promptRows(CLAUDE_SESSION)).toHaveLength(6);
   });
 
-  it('extraction also reads typed prompts whose transcripts are gone, without repeating matched ones', async () => {
-    hookRecorded('claude', CLAUDE_SESSION, 'alpha', 'make the scan screen show each agent', '2026-10-01T10:01:02.000Z');
-    hookRecorded('claude', 'session-older-than-its-transcript', 'alpha', 'plan the funnel', '2026-10-05T09:00:00.000Z');
-    let extracted: Array<{ text: string; sessionId: string; project: string; agent: string }> = [];
-    const scan = setupScan();
-    scan.setExtractor(async prompts => { extracted = prompts; });
-    scan.start();
-    await scan.finished();
-    await scan.confirmUpload(true);
-    expect(extracted.filter(prompt => prompt.text === 'make the scan screen show each agent')).toHaveLength(1);
-    expect(extracted.filter(prompt => prompt.text === 'plan the funnel')).toEqual([
-      expect.objectContaining({ sessionId: 'session-older-than-its-transcript', project: 'alpha', agent: 'claude-code' }),
-    ]);
-  });
-
-  it('never uploads before consent, and declining hands off nothing so the extraction still finishes', async () => {
-    hookRecorded('claude', 'session-consent', 'alpha', 'private prompt', '2026-10-05T09:00:00.000Z');
-    const batches: unknown[][] = [];
-    const scan = setupScan();
-    scan.setExtractor(async prompts => { batches.push(prompts); });
-    scan.start();
-    const waiting = await scan.finished();
-    expect(waiting.phase).toBe('awaiting-consent');
-    expect(waiting.improveProduct).toBe(true);
-    expect(batches).toEqual([]);
-    const done = await scan.confirmUpload(false);
-    expect(done).toMatchObject({ phase: 'done', done: true });
-    expect(batches).toEqual([[]]);
-  });
-
-  it('finishes locally with a notice when hosted extraction is unavailable', async () => {
-    hookRecorded('claude', 'session-budget', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const batches: unknown[][] = [];
-    const scan = setupScan();
-    scan.setExtractor(async prompts => {
-      batches.push(prompts);
-      if (prompts.length) throw Object.assign(new Error('Hosted setup failed (HTTP 503): daily budget reached'), { code: 'hosted-unavailable' });
-    });
-    scan.start();
-    await scan.finished();
-    const done = await scan.confirmUpload(true);
-    expect(done).toMatchObject({ phase: 'done', done: true, error: null });
-    expect(done.hostedNotice).toContain('Automatic organization is temporarily unavailable');
-    expect(done.hostedNotice).not.toContain('stayed on this machine');
-    expect(batches[1]).toEqual([]);
-  });
-
-  it('does not mark selected tools as uploaded when preflight refuses them', async () => {
-    hookRecorded('claude', 'session-preflight', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const scan = setupScan();
-    scan.setExtractor(async prompts => {
-      if (prompts.length) throw Object.assign(new Error('at capacity'), { code: 'hosted-unavailable', sent: false });
-    });
-    scan.start();
-    await scan.finished();
-    const done = await scan.confirmUpload(true);
-    expect(done).toMatchObject({ phase: 'done', done: true, uploadedAgents: [], error: null });
-    expect(done.hostedNotice).toContain('You can continue');
-  });
-
-  it('reports each tool\'s share of the upload, never more than the upload itself', async () => {
-    hookRecorded('claude', 'session-size', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    let uploaded = 0;
-    const scan = setupScan();
-    scan.setExtractor(async prompts => { uploaded = Buffer.byteLength(JSON.stringify({ ownerPrompts: prompts, improveProduct: true, timezoneOffsetMinutes: 0 })); });
-    scan.start();
-    const state = await scan.finished();
-    const total = state.agents.reduce((sum, agent) => sum + agent.uploadBytes, 0);
-    expect(state.agents.every(agent => (agent.uploadBytes > 0) === (agent.prompts > 0))).toBe(true);
-    await scan.confirmUpload(true);
-    expect(total).toBeGreaterThan(0);
-    expect(total).toBeLessThanOrEqual(uploaded);
-  });
-
-  it('finishes locally with a notice when the hosted history exceeds the upload cap', async () => {
-    hookRecorded('claude', 'session-too-large', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const batches: unknown[][] = [];
-    const scan = setupScan();
-    scan.setExtractor(async prompts => {
-      batches.push(prompts);
-      if (prompts.length) throw Object.assign(new Error('Hosted setup exceeds the 2 MiB upload cap. No prompts were truncated or uploaded.'), { code: 'hosted-too-large', sent: false });
-    });
-    scan.start();
-    await scan.finished();
-    const done = await scan.confirmUpload(true);
-    expect(done).toMatchObject({ phase: 'done', done: true, uploadedAgents: [], error: null });
-    expect(done.hostedNotice).toContain('larger than the hosted setup limit');
-    expect(done.hostedNotice).toContain('You can continue');
-    expect(batches[1]).toEqual([]);
-  });
-
-  it('fails with no tools marked uploaded when the run stopped before sending anything', async () => {
-    hookRecorded('claude', 'session-unsent', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const scan = setupScan();
-    scan.setExtractor(async prompts => {
-      if (prompts.length) throw Object.assign(new Error('Hosted setup failed (HTTP 500): oops'), { sent: false });
-    });
-    scan.start();
-    await scan.finished();
-    const done = await scan.confirmUpload(true);
-    expect(done).toMatchObject({ phase: 'failed', uploadedAgents: [], error: 'Hosted setup failed (HTTP 500): oops' });
-  });
-
-  it('keeps the selected tools marked uploaded when the failure came after sending', async () => {
-    hookRecorded('claude', 'session-sent', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const scan = setupScan();
-    scan.setExtractor(async prompts => {
-      if (prompts.length) throw Object.assign(new Error('Hosted setup failed (HTTP 500): oops'), { sent: true });
-    });
-    scan.start();
-    await scan.finished();
-    const done = await scan.confirmUpload(true, ['claude-code']);
-    expect(done).toMatchObject({ phase: 'failed', uploadedAgents: ['claude-code'] });
-  });
-
-  it('uses the sharing choice sent with the consent, not a stale stored one', async () => {
-    hookRecorded('claude', 'session-share', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const flags: boolean[] = [];
-    const scan = setupScan();
-    scan.setExtractor(async (_prompts, improveProduct) => { flags.push(improveProduct); });
-    scan.start(true);
-    await scan.finished();
-    await scan.confirmUpload(true, undefined, false);
-    expect(flags).toEqual([false]);
-  });
-
-  it('uploads only the tools the person left ticked', async () => {
-    hookRecorded('claude', 'session-tools', 'alpha', 'claude typed this', '2026-10-05T09:00:00.000Z');
-    let batches: Array<Array<{ agent: string }>> = [];
-    const scan = setupScan();
-    scan.setExtractor(async prompts => { batches.push(prompts); });
-    scan.start();
-    await scan.finished();
-    await scan.confirmUpload(true, []);
-    expect(batches).toEqual([[]]);
-    expect(scan.state()).toMatchObject({ phase: 'done', done: true });
-    batches = [];
-    scan.start();
-    await scan.finished();
-    await scan.confirmUpload(true, ['claude-code']);
-    expect(batches).toHaveLength(1);
-    expect(batches[0].length).toBeGreaterThan(0);
-    expect(batches[0].every(prompt => prompt.agent === 'claude-code')).toBe(true);
-  });
-
-  it('records what actually left the machine, so later screens never have to guess', async () => {
-    hookRecorded('claude', 'session-record', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    const scan = setupScan();
-    scan.setExtractor(async () => {});
-    expect(scan.state().uploadedAgents).toBeNull();
-    scan.start();
-    await scan.finished();
-    expect(scan.state().uploadedAgents).toBeNull();
-    expect((await scan.confirmUpload(false)).uploadedAgents).toEqual([]);
-    scan.start();
-    expect(scan.state().uploadedAgents).toBeNull();
-    await scan.finished();
-    expect((await scan.confirmUpload(true, [])).uploadedAgents).toEqual([]);
-    scan.start();
-    await scan.finished();
-    expect((await scan.confirmUpload(true, ['claude-code'])).uploadedAgents).toEqual(['claude-code']);
-  });
-
-  it('a retry after a failed upload asks again instead of reusing the earlier yes', async () => {
-    hookRecorded('claude', 'session-retry', 'alpha', 'a prompt', '2026-10-05T09:00:00.000Z');
-    let uploads = 0;
-    const scan = setupScan();
-    scan.setExtractor(async () => { uploads++; throw new Error('HTTP 503'); });
-    scan.start();
-    await scan.finished();
-    expect((await scan.confirmUpload(true)).phase).toBe('failed');
-    expect(uploads).toBe(1);
-    scan.start();
-    expect((await scan.finished()).phase).toBe('awaiting-consent');
-    expect(uploads).toBe(1);
-  });
-
   it('memory-only prompts get the current tag stripping and redaction before extraction', async () => {
     // Stored while redaction was off; redaction is turned on before setup reads it.
     hookRecorded('claude', 'session-older-than-its-transcript', 'alpha', 'plan the funnel with sk-ABCDEFGHIJ1234567890abcdef <private>my secret</private>', '2026-10-05T09:00:00.000Z');
     const loadSpy = spyOn(SettingsDefaultsManager, 'loadFromFile').mockImplementation(() => ({ ...SettingsDefaultsManager.getAllDefaults(), CLAUDE_MEM_REDACT_ENABLED: 'true' }));
     _resetRedactionConfigCache();
     try {
-      let extracted: Array<{ text: string; sessionId: string }> = [];
       const scan = setupScan();
-      scan.setExtractor(async prompts => { extracted = prompts; });
       scan.start();
-      await scan.finished();
-      const state = await scan.confirmUpload(true);
-      const stored = extracted.find(prompt => prompt.sessionId === 'session-older-than-its-transcript')!;
-      expect(stored.text).toStartWith('plan the funnel with');
-      for (const text of [stored.text, ...state.recentPrompts.map(prompt => prompt.text)]) {
+      const state = await scan.finished();
+      for (const text of state.recentPrompts.map(prompt => prompt.text)) {
         expect(text).not.toContain('sk-ABCDEFGHIJ1234567890abcdef');
         expect(text).not.toContain('my secret');
       }

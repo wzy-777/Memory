@@ -18,7 +18,6 @@ import type { DeliverableRow } from '../sqlite/deliverables.js';
 import { readContainedFile, assertNoSymlinks } from '../media/files.js';
 import { convertMedia, LOCAL_MAX_SOURCE_BYTES } from '../media/converter.js';
 import { MediaError, MEDIA_LIMITS } from '../../shared/media-contract.js';
-import { mediaCloudUploadsEnabled } from '../media/cloud.js';
 import { isSharedProjectionValue, sharedProjectKey } from './shared-projection.mjs';
 import {
   createSharedRecordReader,
@@ -122,22 +121,6 @@ function cardUpdates(card: ReviewStackImportCard, at: number, state: SharedRecor
     }));
 }
 
-function retainedPreview(store: SessionStore, row: DeliverableRow): string | undefined {
-  // Only reuse the same session’s native attachment when its bytes match and its upload policy admits it.
-  const match = store.db
-    .query<{ id: string }, [string, string, string]>(
-      `
-    SELECT a.id FROM sdk_sessions s JOIN media_events e ON e.session_db_id=s.id
-      JOIN media_event_refs r ON r.event_key=e.event_key JOIN media_attachments a ON a.id=r.attachment_id
-    WHERE s.platform_source=? AND s.content_session_id=? AND e.state='retained'
-      AND a.state='ready' AND a.origin='native' AND a.upload_state IN ('pending', 'uploaded')
-      AND json_extract(a.provenance,'$.source_sha256')=? LIMIT 1`,
-    )
-    .get(row.platform_source, row.content_session_id, row.sha256);
-  if (match && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(match.id)) {
-    return `https://cmem.ai/api/work-view/media/${match.id}/llm`;
-  }
-}
 
 /** Publish fresh source-owned cards in one shared batch, retaining any preexisting user import or tombstone. */
 export function publishAutomaticFileCards(
@@ -180,10 +163,6 @@ export function admitDeliverableReviews(store: SessionStore, ids: number[], sett
     if (!productId) continue;
     const card = fileCard('auto-file:' + productId, row);
     const image = previewType(row.bucket_path);
-    if (image && mediaCloudUploadsEnabled(settings)) {
-      const preview = retainedPreview(store, row);
-      if (preview) card.preview = preview;
-    }
     accepted.push({ id, card, at: row.created_at_epoch, needsPreview: Boolean(image && !card.preview) });
   }
   const { changed, keys } = publishAutomaticFileCards(db, deviceId, accepted);

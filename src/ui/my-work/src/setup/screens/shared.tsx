@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CopyIcon, ExternalLinkIcon, InfoIcon } from 'lucide-react'
+import { ArrowLeftIcon, CopyIcon, InfoIcon } from 'lucide-react'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { SaveButton } from '@/components/save-button'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -6,22 +6,12 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleFoldTrigger } from '@/components/ui/collapsible'
 import { interpolate, useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { PRIVATE_WORK_VIEW_URL } from '../../../../../shared/setup-funnel.ts'
 import type { SetupFailure, SetupFailureKind } from '../setup-data'
 import type { SetupBackWait } from '../setup-flow'
 import openaiMark from '../assets/agents/chatgpt.webp'
 import claudeMark from '../assets/agents/claude.webp'
 import geminiMark from '../assets/agents/gemini.webp'
 import grokMark from '../assets/agents/grok-bot.webp'
-import hermesMark from '../assets/agents/hermes.webp'
-import openclawMark from '../assets/agents/openclaw.webp'
-
-export function PrivateWorkViewLink() {
-  const { t } = useI18n()
-  return <a className="connection-guide" href={PRIVATE_WORK_VIEW_URL} target="_blank" rel="noopener noreferrer">
-    {t('Open your private Work View')}<ExternalLinkIcon aria-hidden="true" />
-  </a>
-}
 
 /** Every screen's title block: one title size and one lead size per width (setup.css). The page moves focus to the h1. */
 export function PageHeading({ id, title, lead }: { id: string; title: ReactNode; lead?: ReactNode }) {
@@ -40,7 +30,7 @@ export function PageHeading({ id, title, lead }: { id: string; title: ReactNode;
  */
 const TOOL_LOGOS: Partial<Record<string, string>> = {
   'claude-ai': claudeMark, chatgpt: openaiMark,
-  'gemini-cli': geminiMark, openclaw: openclawMark, hermes: hermesMark, 'grok-bot': grokMark,
+  'gemini-cli': geminiMark, 'grok-bot': grokMark,
 }
 
 /** Words that name a tool's form rather than the tool: "Codex CLI" is Codex, "Devin CLI / Desktop" is Devin. */
@@ -48,7 +38,7 @@ const FORM_WORDS = new Set(['cli', 'desktop'])
 
 /**
  * Two letters that tell the tools apart: the initials of a two-word name ("Claude Code" → "CC", "DeepSeek Harness" →
- * "DH"), otherwise the first letter and the next consonant ("Codex" → "Cd", "Copilot" → "Cp", "Cursor" → "Cr"), so
+ * "DH"), otherwise the first letter and the next consonant ("Codex" → "Cd", "Copilot" → "Cp", "Gemini" → "Gm"), so
  * tools sharing a first letter still differ. A tool named two ways ("Codex", "Codex CLI") keeps one mark.
  */
 function nameLetters(name: string): string {
@@ -87,13 +77,9 @@ export function SetupButton({ look = 'primary', className, type = 'button', ...p
 /** The one line a screen shows beside a dimmed button, saying what it waits for (D6). Dimmed buttons point at it. */
 export const SETUP_WAITING_LINE_ID = 'setup-waiting-line'
 
-/**
- * Why a dimmed Back waits. Both stay true for as long as Back is dimmed: the scan moves on by itself when it finishes
- * and Back turns on if it stops, and the import screen shows only while the import runs.
- */
+/** Why a dimmed Back waits. It stays true for as long as Back is dimmed: the scan moves on by itself when it finishes. */
 const BACK_WAIT_WORDS: Record<SetupBackWait, string> = {
   scan: 'Back waits while the scan runs.',
-  import: 'Back waits while the import runs.',
 }
 
 /** Back on a screen: where it goes, and what it waits for while it is dimmed. */
@@ -178,7 +164,7 @@ export function CutNotice({ id, max }: { id: string; max: number }) {
 }
 
 /**
- * Text to copy with its copy button (Finish Setup's MCP URL, Checkout's device code), and a status line under them that
+ * Text to copy with its copy button (a handoff note), and a status line under them that
  * says how the copy went. The button says what happens, a copy: Copying…, Copied, Not copied; nothing says Saving or
  * Saved (nothing is saved). The copy resolves false when it failed, so the button shows no check and the status line
  * says what to do. The caller words each part, so the catalog test sees every literal; `children` sit between the row

@@ -124,7 +124,8 @@ describe('agent SessionStart block layout', () => {
     }
   });
 
-  it.each(['cursor', 'devin'])('includes saved facts for %s when only observation titles would render', platformSource => {
+  it('includes saved facts for devin when only observation titles would render', () => {
+    const platformSource = 'devin';
     store.storeObservations(memorySessionId, PROJECT, [{
       type: 'discovery', title: 'Recorded the handoff', subtitle: null,
       facts: ['Handoff code mint-fir-3107 is recorded in handoff.md.'], narrative: null,

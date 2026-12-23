@@ -23,7 +23,7 @@ export function claudeMemToolName(name: string): string | null {
 
 export function isRecursiveMemoryTool(toolName: string): boolean {
   if (!toolName) return false;
-  // Preserve the OpenClaw adapter's existing native memory_* recursion gate.
+  // Native memory_* tools are retrieval, never new observations.
   if (toolName.startsWith('memory_')) return true;
   if (toolName === 'claude_mem_search' || toolName === 'claude_mem_timeline' || toolName === 'claude_mem_get_observations') return true;
   if (toolName === 'dumb_search' || toolName === 'mem_search' || toolName === 'get_summaries') return true;

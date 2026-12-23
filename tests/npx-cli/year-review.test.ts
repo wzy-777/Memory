@@ -40,14 +40,8 @@ describe('npx claude-mem 2026', () => {
 
 test('dedicated plugin adapters use the same terminal fallback and sharing guidance', () => {
   const file = (path: string) => readFileSync(join(import.meta.dir, '../..', path), 'utf8');
-  const adapter = file('claude-mem-cursor/skills/2026/SKILL.md');
+  const adapter = file('claude-mem-grok-bot/skills/2026/SKILL.md');
   expect(adapter).toContain('npx claude-mem@latest 2026');
   expect(adapter).toContain('shared chat');
-  for (const plugin of ['cowork', 'openclaw', 'claude-mem-grok-bot']) {
-    expect(file(plugin + '/skills/2026/SKILL.md')).toBe(adapter);
-  }
-  for (const plugin of ['claude-mem-grok-bot', 'claude-mem-cursor']) {
-    expect(JSON.parse(file(plugin + '/.cursor-plugin/plugin.json')).skills).toBe('./skills/');
-  }
-  expect(JSON.parse(file('openclaw/openclaw.plugin.json')).skills).toContain('skills/2026');
+  expect(file('cowork/skills/2026/SKILL.md')).toBe(adapter);
 });

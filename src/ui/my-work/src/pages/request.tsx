@@ -51,7 +51,7 @@ import { CHANGED_WHILE_READING_MESSAGE, CHECK_UNDONE_MESSAGE, CHECKED_LOCALLY_ME
 import { NOT_SORTED_AREA } from '@/live/requests-areas'
 import { NOT_SORTED_YET_LABEL, isPlaceableFocusArea, resolveFocusAreaId } from '@/live/to-focus-model'
 import { conversationToolWords, evidenceShown, nextStepShown, recordedStart, recordedTaskName, recordedWorkstreamTitle, TIME_NOT_RECORDED } from '@/live/to-work-model'
-import { useStore, useWorkModel, useWorkspace } from '@/store'
+import { useStore, useWorkModel } from '@/store'
 
 type Conversation = Request['conversations'][number]
 
@@ -91,8 +91,6 @@ function noticeFor(result: ReviewResult, checked: boolean, requestId: string, ex
       if (shared) return { tone: 'saved', words: () => sentences(
         checked ? t('Checked for this shared version.') : t('Check undone for this shared version.'),
         pending && t('Saved here; waiting to sync to your other viewers.')) }
-      if (result.model.sourceKind === 'cloud') return { tone: 'saved', words: () => checked
-        ? t('Checked in your cloud viewer only. My Work sharing is off.') : t('Check undone in your cloud viewer only. My Work sharing is off.') }
       return { tone: 'saved', words: () => checked ? t(CHECKED_LOCALLY_MESSAGE) : t(CHECK_UNDONE_MESSAGE) }
     }
     // Nothing was saved: a plain sentence for each answer (M1), with the worker's own words, when it gave any, under Details.
@@ -146,8 +144,7 @@ function useOutcomeTakesFocusWhenFocusIsLost() {
  */
 function CheckAction({ request }: { request: Request }) {
   useI18n()
-  const { mode } = useWorkspace()
-  const { sourceKind, devices } = useWorkModel()
+  const { sourceKind } = useWorkModel()
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<SaveNotice | null>(null)
   const { outcomeLine, saveSettled } = useOutcomeTakesFocusWhenFocusIsLost()
@@ -210,7 +207,7 @@ function CheckAction({ request }: { request: Request }) {
   // check and after a reload (V8: right after it, the block said where and not when).
   const savedWhere = request.review?.mode === 'shared'
     ? request.review.pending ? t('Saved here; waiting to sync to your other viewers.') : t('Saved as a shared review decision.')
-    : sourceKind === 'cloud' ? t('Saved in your cloud viewer only. My Work sharing is off.') : sourceKind !== 'sample' ? t('Saved on this machine only.') : mode === 'web' ? interpolate(t('Saved from the web · syncing to {count} machines (demonstration).'), { count: devices.length }) : t('Saved on this machine (demonstration).')
+    : sourceKind !== 'sample' ? t('Saved on this machine only.') : t('Saved on this machine (demonstration).')
   return (
     <Req ids={['R6.2', 'R13.7']}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border border-control-edge bg-surface p-4 text-sm">
@@ -348,7 +345,6 @@ const reviewedPercent = (request: Request) => request.progress.readings > 0 && r
  */
 function RequestFacts({ request }: { request: Request }) {
   useI18n()
-  const { team } = useWorkspace()
   const started = recordedStart(request.startedAt)
   const percent = reviewedPercent(request)
   const estimate = estimateWords(request)
@@ -361,7 +357,6 @@ function RequestFacts({ request }: { request: Request }) {
         </Fact>
         {request.progress.readings > 0 && <Fact label={t('Reviewed')}><RecordedTime iso={request.progress.reviewedAtIso} words={request.progress.reviewedAt} form="time-or-day" /></Fact>}
         <Fact label={t('Agent')}><span className="inline-flex justify-end"><AgentIcon agentId={request.agentId} /></span></Fact>
-        {team && <Fact label={t('Asked by')}>{request.askedBy}</Fact>}
         <Fact label={t('Started')}>{started || request.startedAtIso ? recordedTimeWords(request.startedAtIso, started ?? '') : t('Start not recorded')}</Fact>
         {request.progress.completedAt && <Fact label={t('Shipped')}>{recordedTimeWords(request.progress.completedAtIso, request.progress.completedAt)}</Fact>}
       </dl>
@@ -460,7 +455,7 @@ const confidencePercent = (confidence: number) => new Intl.NumberFormat(getLocal
  */
 function SuggestionAction({ request }: { request: Request }) {
   useI18n()
-  const { sourceKind, requests } = useWorkModel()
+  const { requests } = useWorkModel()
   const [saving, setSaving] = useState(false)
   const [confirmingJoin, setConfirmingJoin] = useState(false)
   const [notice, setNotice] = useState<SaveNotice | null>(null)
@@ -492,7 +487,7 @@ function SuggestionAction({ request }: { request: Request }) {
       }
       setNotice({ tone: 'saved', words: () => sentences(action === 'join' ? t('Joined the request.') : t('Kept these requests separate.'),
         shared ? (queued ? t('Saved here; waiting to sync to your other viewers.') : t('Saved as a shared decision.'))
-          : sourceKind === 'cloud' ? t('Saved in your cloud viewer only.') : t('Saved on this machine only.'),
+          : t('Saved on this machine only.'),
         localCopyUpdating && t("This viewer's local work copy is still updating.")) })
       return true
     } catch (error) {

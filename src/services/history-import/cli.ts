@@ -6,7 +6,6 @@ import { loadDocument } from '../../shared/settings-document.js';
 import { isProjectExcluded } from '../../utils/project-filter.js';
 import { ModeManager } from '../domain/ModeManager.js';
 import { SessionStore } from '../sqlite/SessionStore.js';
-import { isCloudSyncConfigured } from '../sync/CloudSync.js';
 import { readChatExports } from './sources.js';
 import { readWorkspaceChats } from './workspace.js';
 import { HistoryReplayStore } from './store.js';
@@ -17,7 +16,7 @@ const HELP = [
   'claude-mem import chats (--workspace | <export file or folder> [--project <fallback>]) [--apply] [--model <local Ollama model>] [--limit <new turns>] [--proof]',
   '--workspace finds Claude Code and Codex chats for the current working directory.',
   'Preview the last 30 days without inference or database writes. --apply generates dated observations in the local Claude-Mem database.',
-  'Replay uses a locally installed Ollama chat model. Saved observations follow your existing Cloud Sync settings. Completed turns are reused when you rerun. --proof prints local observation IDs, source message IDs, dates and projects.',
+  'Replay uses a locally installed Ollama chat model. Completed turns are reused when you rerun. --proof prints local observation IDs, source message IDs, dates and projects.',
 ].join('\n');
 
 export async function runHistoricalChatImport(args: string[]): Promise<void> {
@@ -70,7 +69,7 @@ export async function runHistoricalChatImport(args: string[]): Promise<void> {
   }
 
   const mode = ModeManager.getInstance().loadMode(settings.CLAUDE_MEM_MODE);
-  const store = new SessionStore(undefined, { syncOpsEnabled: isCloudSyncConfigured(settings) });
+  const store = new SessionStore();
   const reportedIds = new Set<number>();
   try {
     const result = await replayHistoricalChats(chats, new HistoryReplayStore(store), async () => {

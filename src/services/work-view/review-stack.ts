@@ -5,7 +5,7 @@ import {
   type ReviewStackGroup, type ReviewStackImportCard, type ReviewStackImportResult, type ReviewStackPage,
   type ReviewStackRecordKind, type ReviewStackReview, type ReviewStackSnapshot, type ReviewStackWriteResult,
 } from '../../shared/review-stack.js';
-import { canonicalJson, compareCanonicalDecimals } from '../sync/CanonicalContent.js';
+import { canonicalJson, compareCanonicalDecimals } from '../../shared/canonical-content.js';
 import { SHARED_WORK_MAX_UPDATES, SHARED_WORK_MAX_VALUE_BYTES } from './shared-records.mjs';
 import {
   assertMutationId, cardId, decodeImage, focusKey, focusIdFor, GROUP_CHUNK, hexDigest, IMAGE_CHUNK, MAX_EXCERPT_PARTS,

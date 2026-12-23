@@ -10,8 +10,8 @@ import { canonicalIntegrationId } from './integration-id.js';
  *     `claude-mem start` from its SessionStart hook (plugin/hooks/hooks.json)
  *     and sets CLAUDE_PLUGIN_ROOT for every plugin hook. Without this a
  *     disabled plugin still spawns the worker (#781).
- *   - Never `--daemon`: a Codex or Antigravity hook's worker auto-start spawns
- *     it, and that host is still enabled.
+ *   - Never `--daemon`: a Codex hook's worker auto-start spawns it, and that
+ *     host is still enabled.
  * A Qoder hook (CLAUDE_MEM_QODER_HOOK=1, set by qoder-hook-launcher.cjs) also
  * runs through the Claude Code adapter but has its own toggle.
  */

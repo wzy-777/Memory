@@ -18,8 +18,6 @@ import {
   recordWorkerUnreachable,
   workerHttpRequest,
 } from '../../shared/worker-utils.js';
-import { isCloudSyncConfigured } from '../../shared/cloud-sync-hub-url.js';
-import { syncStatusLine, type SyncBarState } from '../../shared/sync-status-line.js';
 import { getProjectContext } from '../../utils/project-name.js';
 import { HOOK_EXIT_CODES, HOOK_TIMEOUTS } from '../../shared/hook-constants.js';
 import { logger } from '../../utils/logger.js';
@@ -34,7 +32,6 @@ import { withoutLoadedRulesPointer } from '../../shared/claude-code-rules-import
 import { parseRulesInjectMode } from '../../shared/rules-inject-mode.js';
 import { hostLoadsSavedRules } from '../claude-code-host.js';
 import { dispatchClaudeMemMessage, formatClaudeMemMessage, nextClaudeMemMessage } from '../../shared/claude-mem-messages.js';
-import { proTrialLine } from '../../shared/pro-promo.js';
 import { providersMappedBySource } from '../../shared/provider-by-source.js';
 import {
   cmemGatewayRole,
@@ -54,7 +51,6 @@ import {
   saveContextProjectCatalog,
 } from '../../shared/context-cache.js';
 import { pendingTimeline } from '../../shared/codex-compaction-gate.js';
-import { claimCursorContext, cursorContextDelivered, cursorRuleHoldsTimeline } from '../../shared/cursor-context-gate.js';
 import { readSetupState, type SetupStateFile } from '../../shared/setup-state.js';
 import { hasPendingInstallSetup } from '../../shared/setup-install.js';
 import { projectsQueryString, projectsQueryValues, type ProjectExclusionCatalog } from '../../shared/project-list.js';
@@ -62,23 +58,6 @@ import { CONTEXT_OUTPUT_LIMIT } from '../../services/context/ContextBudget.js';
 import { consumeTelemetryNotice } from '../../services/telemetry/consent.js';
 import { awaitSessionStartCardSlotForRequest, writeSessionStartCardSlot } from '../session-start-card-slot-writer.js';
 import { branchHeadQuery, readBranchHead } from '../../utils/git-head.js';
-import {
-  fetchTeamBrief,
-  formatTeamBrief,
-  hasShownTeamBrainDiscoveryNotice,
-  markTeamBrainDiscoveryNoticeShown,
-  teamBrainConnection,
-  teamBriefReserveChars,
-  TEAMBRAIN_DISCOVERY_LINE,
-  type TeamBrainBrief,
-  type TeamBrainResult,
-} from '../../shared/teambrain.js';
-
-/**
- * How long SessionStart waits for the TeamBrain brief. It is asked at the
- * start, so the wait runs alongside the local context read.
- */
-export const TEAM_BRIEF_TIMEOUT_MS = 2_000;
 
 /** Only an explicitly deferred install asks a first session to return to onboarding. */
 export function pendingSetupNotice(state: Pick<SetupStateFile, 'status' | 'install'>, viewerBaseUrl: string): string | null {
@@ -91,57 +70,11 @@ export function pendingSetupNotice(state: Pick<SetupStateFile, 'status' | 'insta
     + 'Do not choose agents, integrations, skills, or account options on their behalf.';
 }
 
-/** Below this much room a cut brief says too little to be worth sending. */
-const MIN_CUT_TEAM_BRIEF_CHARS = 300;
-
-/** The brief for this session, or the one line naming why there is none. */
-export function teamBriefSection(result: TeamBrainResult<TeamBrainBrief>): string {
-  return result.ok
-    ? formatTeamBrief(result.value)
-    : `[claude-mem] TeamBrain brief unavailable: ${result.reason}`;
-}
-
-/**
- * The lines at the top of the SessionStart terminal banner: the trial line,
- * the trial countdown and the TeamBrain discovery line. Empty when none apply.
- */
+/** The line at the top of the SessionStart terminal banner: the trial countdown. Empty when none apply. */
 export function sessionStartBannerHeader(
   trialDaysLine: string | null,
-  teamBrainDiscoveryLine: string | null,
-  plan = '',
-  syncLine: string | null = null,
 ): string {
-  // The Cloud Sync status line, when there is one, stands where the trial pitch was:
-  // for a free install it is that invitation, for a synced one where sync stands.
-  return [syncLine ?? proTrialLine('session-start', plan), trialDaysLine, teamBrainDiscoveryLine]
-    .filter(Boolean).join('\n');
-}
-
-/** How long SessionStart waits for the worker's status bar answer, which it serves from memory. */
-const SYNC_BAR_TIMEOUT_MS = 1_000;
-
-/**
- * The Cloud Sync line for the banner. A free install needs no worker; a synced one
- * asks the worker (memory only, never the network) and does without the line when
- * the worker does not answer in time. Never throws, never counts toward a worker outage.
- */
-export async function readSyncStatusLine(
-  settings: Parameters<typeof isCloudSyncConfigured>[0] & { CLAUDE_MEM_PRO_PLAN?: string },
-  useWorker: boolean,
-  request: typeof workerHttpRequest = workerHttpRequest,
-): Promise<string | null> {
-  const plan = settings.CLAUDE_MEM_PRO_PLAN ?? '';
-  const configured = isCloudSyncConfigured(settings);
-  if (!configured) return syncStatusLine(plan, false, null);
-  if (!useWorker) return null;
-  try {
-    const response = await request('/api/sync/bar', { method: 'GET', timeoutMs: SYNC_BAR_TIMEOUT_MS });
-    if (!response.ok) return null;
-    return syncStatusLine(plan, true, await response.json() as SyncBarState);
-  } catch (error) {
-    logger.debug('HOOK', 'Cloud Sync status line unavailable', { error: error instanceof Error ? error.message : String(error) });
-    return null;
-  }
+  return trialDaysLine ?? '';
 }
 
 const ANSI_ESCAPE = /\x1b\[[0-9;]*m/g;
@@ -231,50 +164,20 @@ export function sessionStartCardText(preview: string, bannerHeader: string): str
 
 /**
  * The SessionStart `systemMessage` when the session-start card draws the
- * banner: any notice and the TeamBrain discovery line, then the closing line
- * with the count of rows the card shows. Those first lines are shown only
- * once, and the card can still fail to draw, so they are not left to it.
- * With neither it is one line. That is what the card is for: the stream
- * Claude Code sends to the Claude app repeats the hook's name on every line
- * of a hook message, and the terminal shows it once.
+ * banner: any notice, then the closing line with the count of rows the card
+ * shows. Those first lines are shown only once, and the card can still fail
+ * to draw, so they are not left to it. That is what the card is for: the
+ * stream Claude Code sends to the Claude app repeats the hook's name on every
+ * line of a hook message, and the terminal shows it once.
  */
 export function composeSessionStartCardSystemMessage(
   preview: string,
   viewerUrl: string,
   userNotice: string | null,
-  teamBrainDiscoveryLine: string | null,
   coloredPreview: boolean,
 ): string {
   const footer = sessionStartBannerFooter(viewerUrl, countTerminalTimelineRows(preview, coloredPreview));
-  return [userNotice, teamBrainDiscoveryLine, footer].filter(Boolean).join('\n\n');
-}
-
-/**
- * Keep the whole block inside the host's delivery limit (ContextBudget.ts):
- * one character over and the host replaces all of it with a stub. The body is
- * fitted with room left for the brief (teamBriefReserveChars), so this only
- * cuts when it was not, e.g. a block rendered before the install joined. Then
- * the brief is cut to the room `otherChars` leaves, or, with too little room
- * to be useful, replaced by one line saying it was left out. A block with no
- * room even for that line is logged, since nothing more can be added to it.
- * `otherChars` is everything else in the block, wherever the brief sits in it.
- */
-export function fitTeamBriefSection(section: string, otherChars: number, limit: number = CONTEXT_OUTPUT_LIMIT): string {
-  if (!section) return '';
-  const room = limit - otherChars - 2; // the blank line that joins it to the rest
-  if (section.length <= room) return section;
-  if (room >= MIN_CUT_TEAM_BRIEF_CHARS) {
-    const cut = section.slice(0, room - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
-    return `${cut}…`;
-  }
-  const notices = [
-    `[claude-mem] TeamBrain brief left out: this session's context is already at the ${limit.toLocaleString('en-US')}-character limit.`,
-    '[claude-mem] TeamBrain brief left out: context full.',
-  ];
-  const notice = notices.find(candidate => candidate.length <= room);
-  if (notice) return notice;
-  logger.warn('HOOK', 'TeamBrain brief left out: the SessionStart block has no room left even for a notice', { room, limit });
-  return '';
+  return [userNotice, footer].filter(Boolean).join('\n\n');
 }
 
 /**
@@ -376,20 +279,13 @@ export function previewCodexSessionStartNoticeReserve(cwd: string, settings: Ret
 }
 
 /**
- * The model-bound SessionStart field: the notices, the TeamBrain brief, then
- * the memory body last. The body is the timeline and ends on its newest entry,
- * so nothing is added after it: a later update can append timeline rows.
- *
- * Cached bodies can predate the current reserve, and the OAuth and gateway
- * notices are added only in this process. Measure the final model field here
- * as well. Never truncate opaque rendered entries: an old worker or
- * irreducible body falls back to an explicit omission notice. TeamBrain
- * retains its existing fit/omission policy.
+ * The model-bound SessionStart field: the notices, then the memory body last.
+ * The body is the timeline and ends on its newest entry, so nothing is added
+ * after it: a later update can append timeline rows.
  */
 export function composeSessionStartContext(
   body: string,
   notices: string,
-  teamSection: string,
   limit: number = CONTEXT_OUTPUT_LIMIT,
 ): string {
   const join = (...parts: string[]) => parts.filter(Boolean).join('\n\n');
@@ -402,8 +298,7 @@ export function composeSessionStartContext(
     body = omitted.length <= room ? omitted : '';
     logger.warn('HOOK', 'SessionStart body omitted because it exceeds the available field budget', { room });
   }
-  const fittedTeam = fitTeamBriefSection(teamSection, join(notices, body).length, limit);
-  return join(notices, fittedTeam, body);
+  return join(notices, body);
 }
 
 // Plan-24 step 4 (#2991): in server runtime every write goes to the shared
@@ -609,10 +504,6 @@ export const contextHandler: EventHandler = {
     const claimTimeline = input.platform === 'codex' && input.hookDeadlineAt === undefined
       ? pendingTimeline(input.sessionId, input.agentId) : undefined;
 
-    if (input.platform === 'cursor' && cursorContextDelivered(input.sessionId)) {
-      return emptyResult;
-    }
-
     // --continue, --resume and /resume restore the existing conversation.
     // A fresh timeline would change its prompt prefix and invalidate the cache.
     // Also guard direct calls from older hook registrations that include resume.
@@ -668,12 +559,6 @@ export const contextHandler: EventHandler = {
 
     const noticeReserveChars = CONTEXT_OUTPUT_LIMIT - sessionStartBodyRoom(noticeText);
 
-    // TeamBrain brief: a per-session notice, never part of the cacheable
-    // context body. Asked now so its budget overlaps the local context read;
-    // the request never rejects, and it is not asked at all without a team.
-    const teamBrain = teamBrainConnection(settings);
-    const teamBriefRequest = teamBrain ? fetchTeamBrief(teamBrain, context.primary, TEAM_BRIEF_TIMEOUT_MS) : null;
-
     // Codex already receives the timeline through additionalContext. Repeating
     // it as systemMessage can push SessionStart stdout past Codex's hook-output
     // limit, causing Codex to discard the entire payload (including context).
@@ -700,11 +585,8 @@ export const contextHandler: EventHandler = {
     // Standing rules (CLAUDE_MEM_RULES_INJECT_MODE=smart) are chosen for this
     // session too, so they come from the worker as well. Claude Code that
     // already loads them asks for a block without them, as the cached one is.
-    // So does a Cursor checkout whose rule file holds them with the timeline:
-    // this block is dropped below, and its rules must not count as received.
     const rulesAreSent = !serverRuntime && parseRulesInjectMode(settings.CLAUDE_MEM_RULES_INJECT_MODE) === 'smart';
-    const asksForRules = rulesAreSent && !hostLoadsSavedRules(input)
-      && !(input.platform === 'cursor' && cursorRuleHoldsTimeline(context.primary, cwd));
+    const asksForRules = rulesAreSent && !hostLoadsSavedRules(input);
 
     const contextWasCompacted = input.sessionSource === 'compact' || hookEventName === 'PostCompaction';
 
@@ -807,7 +689,7 @@ export const contextHandler: EventHandler = {
             cwd,
             projects: scopeProjects,
             ...(platformSourceParam ? { platformSource: normalizedPlatformSource } : {}),
-            reserveChars: teamBriefReserveChars(settings) + noticeReserveChars,
+            reserveChars: noticeReserveChars,
           },
           showTerminalOutput && coloredPreview,
           settings.CLAUDE_MEM_MODE,
@@ -898,14 +780,6 @@ export const contextHandler: EventHandler = {
     }
 
     const platform = input.platform;
-    const teamSection = teamBriefRequest ? teamBriefSection(await teamBriefRequest) : '';
-    if (platform === 'cursor') {
-      // Claimed only now, so a hook whose read failed leaves the conversation to
-      // the next one, and before any once-only notice below is used up.
-      if (!claimCursorContext(input.sessionId)) return emptyResult;
-      // The local worker refreshes the rule, so in server runtime it can be old.
-      if (!serverRuntime && cursorRuleHoldsTimeline(context.primary, cwd)) additionalContext = '';
-    }
     // Only the process that atomically claims the marker may deliver the
     // fallback notice. Waiting until all reads finish keeps failed attempts
     // retryable. A lost claim merely leaves a little unused render budget.
@@ -914,13 +788,9 @@ export const contextHandler: EventHandler = {
     if (dispatchedMessage) notices.push(dispatchedMessage);
     if (workerOutageNotice) notices.push(workerOutageNotice);
     const timelineBody = hasTimelineScope ? additionalContext : '';
-    additionalContext = composeSessionStartContext(additionalContext, notices.join('\n\n'), teamSection);
+    additionalContext = composeSessionStartContext(additionalContext, notices.join('\n\n'));
 
-    // Antigravity CLI (like the former Gemini CLI) is hooks-based, not an
-    // MCP-context-fetch platform like Codex — colorApiPath never populates
-    // coloredTimeline for it (colors are claude-code-only above), so fall
-    // back to the plain additionalContext for terminal display.
-    const displayContent = coloredTimeline || (platform === 'antigravity-cli' ? additionalContext : '');
+    const displayContent = coloredTimeline;
 
     // Days-remaining nicety: while the free trial is active (plan 'trial', an
     // end date stored, no fallback), append the countdown. Computed locally —
@@ -936,13 +806,6 @@ export const contextHandler: EventHandler = {
     // local worker, so the link points there.
     const viewerUrl = serverRuntime ? serverRuntime.serverBaseUrl : getViewerBaseUrl(port);
     const showsBanner = showTerminalOutput && Boolean(displayContent);
-    // TeamBrain discovery: one line on the banner the user already reads, once
-    // per install, and never once this install is in a team.
-    const teamBrainDiscoveryLine = showsBanner && !teamBrain && !hasShownTeamBrainDiscoveryNotice()
-      ? TEAMBRAIN_DISCOVERY_LINE
-      : null;
-    if (teamBrainDiscoveryLine) markTeamBrainDiscoveryNoticeShown();
-    const syncLine = showsBanner ? await readSyncStatusLine(settings, !serverRuntime) : null;
     const notice = userNotice([timelineSkipNotice, workerOutageNotice].filter(Boolean).join('\n\n') || null);
     // Claude Code's session-start card named a file: once the banner is in it
     // the card draws it, and the hook message is the closing line alone.
@@ -951,7 +814,7 @@ export const contextHandler: EventHandler = {
     // that row only for context that is not empty: without any, the file stays
     // unwritten and the whole banner goes in the hook message.
     // The card can still fail to draw, so what is shown only once (the
-    // notices, the TeamBrain discovery line) stays in the hook message.
+    // notices) stays in the hook message.
     // Where the card's SessionStart hook is passed over (a Team or Enterprise
     // account, #6314) the event names no file. The hook then names the slot
     // itself, and only while the card's request file says it is looking for
@@ -965,13 +828,13 @@ export const contextHandler: EventHandler = {
       && writeSessionStartCardSlot(
         sessionStartCardFile,
         input.sessionId,
-        sessionStartCardText(displayContent, sessionStartBannerHeader(trialDaysLine, null, settings.CLAUDE_MEM_PRO_PLAN, syncLine)),
+        sessionStartCardText(displayContent, sessionStartBannerHeader(trialDaysLine)),
       );
     const systemMessage = cardDrawsBanner
-      ? composeSessionStartCardSystemMessage(displayContent, viewerUrl, notice, teamBrainDiscoveryLine, coloredPreview)
+      ? composeSessionStartCardSystemMessage(displayContent, viewerUrl, notice, coloredPreview)
       : composeSessionStartSystemMessage(
         showsBanner ? displayContent : null,
-        sessionStartBannerHeader(trialDaysLine, teamBrainDiscoveryLine, settings.CLAUDE_MEM_PRO_PLAN, syncLine),
+        sessionStartBannerHeader(trialDaysLine),
         viewerUrl,
         notice,
         coloredPreview,

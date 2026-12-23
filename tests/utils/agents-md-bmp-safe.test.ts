@@ -11,7 +11,7 @@ import { writeAgentsMd } from '../../src/utils/agents-md-utils.js';
  * — and the bad bytes survive /clear because they live in the reloaded file.
  *
  * Every other writer of a claude-mem context block runs `toBmpSafe` first
- * (claude-md-utils, context-injection, cursor-utils, GrokBuildRules); the
+ * (claude-md-utils, context-injection); the
  * AGENTS.md writer the Codex transcript watcher calls did not, and its input is
  * /api/context/inject, whose observation type markers are emoji by design.
  */

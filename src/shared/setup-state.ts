@@ -7,39 +7,19 @@ import { resolveDataDir } from './paths.js';
 import { randomUUID } from 'node:crypto';
 import type { SetupInstallState } from './setup-install.js';
 import {
-  isSetupId, type SetupBranch, type SetupCheckoutFailure, type SetupCheckoutState, type SetupCloudSyncOffer, type SetupInstallerStage, type SetupMemoryBilling,
+  isSetupId, type SetupBranch, type SetupInstallerStage, type SetupMemoryBilling,
   type SetupStatus, type SetupTelemetryContext,
 } from './setup-funnel.js';
 
 // The states themselves are defined in setup-funnel.ts, which the setup page can also load.
-export type { SetupBranch, SetupCheckoutState, SetupInstallerStage, SetupMemoryBilling, SetupStatus };
+export type { SetupBranch, SetupInstallerStage, SetupMemoryBilling, SetupStatus };
 
 export interface SetupChoice {
   branch: SetupBranch;
   memoryBilling: SetupMemoryBilling;
-  cloudSyncOffer?: SetupCloudSyncOffer;
-  /** The owner chose the standalone offer that includes sharing the Work View board. */
-  shareWorkView?: true;
   chosenAt: string;
 }
 export interface SetupInstallerReport { stage: SetupInstallerStage; error: string | null; updatedAt: string }
-/**
- * The pairing's device code while its checkout waits: cmem.ai asks for it once the person has started the trial or
- * checkout. `expiresAt` (ISO) is when the installer stops waiting on that pairing, or null when cmem.ai gave no expiry.
- */
-export interface SetupDeviceCode { userCode: string; expiresAt: string | null }
-export interface SetupCheckout {
-  state: SetupCheckoutState; requests: number; error: string | null; updatedAt: string;
-  /** Only while `waiting`, from the installer that holds the pairing. Never in GET /api/setup/state (SetupCheckoutServed). */
-  deviceCode?: SetupDeviceCode;
-  /** Only while `failed`: the closed reason setup telemetry counts. `error` is what the person reads. */
-  failure?: SetupCheckoutFailure;
-}
-/**
- * The checkout as GET /api/setup/state and its `setup-state` event frame serve it. Any localhost page can read those,
- * so the code itself stays behind the origin-guarded GET /api/setup/checkout/device-code; this only says one waits.
- */
-export type SetupCheckoutServed = Omit<SetupCheckout, 'deviceCode'> & { deviceCodeWaiting?: true };
 
 export interface SetupStateFile {
   status: SetupStatus;
@@ -47,38 +27,25 @@ export interface SetupStateFile {
   install?: SetupInstallState | null;
   choice: SetupChoice | null;
   installer: SetupInstallerReport | null;
-  checkout: SetupCheckout | null;
   /** Finish Setup's picked tools (SETUP_TOOLS ids); the installer sets up local ones it did not install yet. */
   tools: string[] | null;
   completedAt: string | null;
 }
 
 /** What GET /api/setup/state answers: the file plus what the page needs to pre-select. */
-export interface SetupStateView extends Omit<SetupStateFile, 'checkout'> {
-  checkout: SetupCheckoutServed | null;
-  /** This machine already has a CMEM Pro configuration: On The Go is pre-selected and checkout is skipped. */
+export interface SetupStateView extends SetupStateFile {
+  /** This machine already has a CMEM Pro configuration. */
   alreadyPro: boolean;
   /**
-   * The observer already writes memories on cmem.ai (hasHostedObserver), the hosted half of `alreadyPro`. Work View's
-   * hosted offer leaves these people out. Older workers do not send it.
+   * The observer already writes memories on cmem.ai (hasHostedObserver).
    */
   hostedObserver?: boolean;
-  /** This machine's own observation history (Finish Setup's import offer); null when the worker cannot read it. */
-  history?: { projects: number; sessions: number; observations: number } | null;
-  /**
-   * The sync hub has acknowledged at least one observation or summary written on this computer, after the launch
-   * baseline (ownMemorySynced). Read from the database, so it survives worker restarts; Work View's hosted offer waits
-   * on it. Older workers do not send it.
-   */
-  memorySynced?: boolean;
-  /** The running or last history import (worker memory only). */
-  historyImport?: unknown;
-  /** Long work this worker is doing now that a restart would kill: the extraction run (the automatic refresh) and the
-   * history import. The installer waits for it to finish before any restart. */
-  backgroundWorkRunning?: Array<'extraction' | 'history-import'>;
+  /** Long work this worker is doing now that a restart would kill: the extraction run (the automatic refresh).
+   * The installer waits for it to finish before any restart. */
+  backgroundWorkRunning?: Array<'extraction'>;
 }
 
-export const INITIAL_SETUP_STATE: SetupStateFile = { status: 'pending', choice: null, installer: null, checkout: null, tools: null, completedAt: null };
+export const INITIAL_SETUP_STATE: SetupStateFile = { status: 'pending', choice: null, installer: null, tools: null, completedAt: null };
 
 /** Resolved at call time so a CLAUDE_MEM_DATA_DIR set after import is honored (installer tests, clean-HOME runs). */
 export function setupStatePath(): string {
@@ -143,7 +110,6 @@ export function readSetupState(path: string = setupStatePath()): SetupStateFile 
     ...(parsed.install ? { install: parsed.install } : {}),
     choice: parsed.choice ?? null,
     installer: parsed.installer ?? null,
-    checkout: parsed.checkout ?? null,
     tools: Array.isArray(parsed.tools) ? parsed.tools.filter((tool): tool is string => typeof tool === 'string') : null,
     completedAt: parsed.completedAt ?? null,
   };
@@ -177,10 +143,7 @@ export function hasHostedObserver(settings: Record<string, unknown>): boolean {
     && isCmemGatewayUrl(String(settings.CLAUDE_MEM_OPENROUTER_BASE_URL ?? ''));
 }
 
-/** CMEM Pro observer on the cmem.ai gateway, or a configured cloud sync connection. */
+/** CMEM Pro observer on the cmem.ai gateway. */
 export function hasProConfiguration(settings: Record<string, unknown>): boolean {
-  const proObserver = hasHostedObserver(settings);
-  const cloudSync = ['CLAUDE_MEM_CLOUD_SYNC_TOKEN', 'CLAUDE_MEM_CLOUD_SYNC_USER_ID', 'CLAUDE_MEM_CLOUD_SYNC_HUB_URL']
-    .every((key) => filled(settings[key]));
-  return proObserver || cloudSync;
+  return hasHostedObserver(settings);
 }

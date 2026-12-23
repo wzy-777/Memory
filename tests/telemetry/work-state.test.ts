@@ -225,7 +225,6 @@ describe('work-state usage telemetry', () => {
     expect(workStatePlatform(undefined)).toBe('unknown');
     expect(workStatePlatform('secret-custom-platform')).toBe('other');
     expect(workStatePlatform('claude-code')).toBe('claude');
-    expect(workStatePlatform('omp')).toBe('omp');
     expect(workStatePlatform('muse-code')).toBe('muse-code');
     expect(workStatePlatform('atomcode')).toBe('atomcode');
     expect(workStatePlatform('kiro')).toBe('kiro');

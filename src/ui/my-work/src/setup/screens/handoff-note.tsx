@@ -1,11 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { interpolate, useI18n } from '@/lib/i18n'
-import { PRIMARY_TRIAL_CLIENTS } from '@/live/cloud-trial-clients'
 import type { MemorySaveRefusalReason } from '../../../../../shared/memory-save-refusal.ts'
 import { isAbsoluteFilesystemPath } from '../../../../../shared/project-path.ts'
 import { jsonTextBytes, noteTextMaxBytes, PROJECT_MAX_UTF8_BYTES } from '../../../../../shared/setup-note-limits.ts'
 import { toSetupFailure, type SetupFailure, type SetupSource } from '../setup-data'
-import type { MemoryBranch } from '../setup-flow'
 import { CopyText, SetupButton, SetupError } from './shared'
 
 const utf8 = new TextEncoder()
@@ -27,8 +25,8 @@ export function useHandoffDraft() {
   return { draft, setDraft }
 }
 
-export function HandoffNote({ branch, save, saving, setSaving, handoff }: {
-  branch: MemoryBranch; save: NonNullable<SetupSource['saveHandoff']>; saving: boolean; setSaving: (saving: boolean) => void
+export function HandoffNote({ save, saving, setSaving, handoff }: {
+  save: NonNullable<SetupSource['saveHandoff']>; saving: boolean; setSaving: (saving: boolean) => void
   handoff: ReturnType<typeof useHandoffDraft>
 }) {
   const { t } = useI18n()
@@ -66,17 +64,10 @@ export function HandoffNote({ branch, save, saving, setSaving, handoff }: {
     }}>
       <summary>{t('Save a handoff note')}</summary>
       {savedKey ? <>
-        <p role="status">{t('Saved on this computer.')} {branch === 'go'
-          ? interpolate(t('Copy the prompt, then choose “{finish}” to finish setup. After sync, paste it in another agent connected to the same Claude-Mem account. Check the answer against your note.'), { finish: t('Open My Work') })
-          : t('Paste this prompt in another agent connected to Claude-Mem on this computer. Check its answer against your note.')}</p>
+        <p role="status">{t('Saved on this computer.')} {t('Paste this prompt in another agent connected to Claude-Mem on this computer. Check its answer against your note.')}</p>
         <CopyText className="connection-copy" statusClassName="connection-status"
           text={interpolate(t('Search Claude-Mem across projects for {key}. Quote the decision and next action from that note and cite its source. If you can’t find it, say so.'), { key: savedKey })}
           label={t('Copy prompt')} copiedStatus={t('Prompt copied')} notCopiedStatus={t('Select and copy the prompt above.')} />
-        {branch === 'go' && <div className="handoff-agents">
-          {PRIMARY_TRIAL_CLIENTS.map(client => client.open && <a key={client.id} href={client.open} target="_blank" rel="noopener noreferrer">
-            {interpolate(t('Open {toolName}'), { toolName: client.name })}
-          </a>)}
-        </div>}
       </> : (
         <form onSubmit={submit}>
           <label>{t('Project name')}
@@ -85,7 +76,7 @@ export function HandoffNote({ branch, save, saving, setSaving, handoff }: {
           <label>{t('What did you decide, and what’s next?')}
             <textarea required rows={3} readOnly={saving} value={text} onChange={event => edit({ text: event.target.value })} />
           </label>
-          <p>{t('Saves on this computer. Any enabled sync or export settings also apply.')}</p>
+          <p>{t('Saves on this computer.')}</p>
           {tooLong && <p role="alert">
             {t('Shorten the project name or note before saving.')}
             {projectTooLong && <> {t('Project name')} · {projectBytes} / {PROJECT_MAX_UTF8_BYTES} B (UTF-8)</>}

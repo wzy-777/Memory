@@ -1,5 +1,5 @@
 
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, statSync, writeSync } from 'fs';
 import { dirname, join } from 'path';
 import { ensurePrivateDir, paths } from '../shared/paths.js';
 import { emitDiagnostic } from '../shared/hook-io.js';
@@ -27,17 +27,14 @@ export type Component =
   | 'BACKUP'
   | 'BRANCH'
   | 'CLAUDE_MD'
-  | 'CLOUD_SYNC'
   | 'CONFIG'
   | 'CONSOLE'
   | 'CONTEXT_CACHE'
-  | 'CURSOR'
   | 'DB'
   | 'DEDUP'
   | 'ENV'
   | 'FOLDER_INDEX'
   | 'GIT'
-  | 'GROK_BUILD'
   | 'GROK_INDEX'
   | 'HOOK'
   | 'HTTP'
@@ -47,8 +44,6 @@ export type Component =
   | 'HINDSIGHT'
   | 'NOTION'
   | 'OAUTH'
-  | 'OMP'
-  | 'OPENCLAW'
   | 'OPENCODE'
   | 'PARSER'
   | 'PROCESS'
@@ -63,12 +58,9 @@ export type Component =
   | 'SESSION'
   | 'SETTINGS'
   | 'SHUTDOWN'
-  | 'SYNC_APPLY'
-  | 'SYNC_CLIENT'
   | 'SYSTEM'
   | 'TELEGRAM'
   | 'TRANSCRIPT'
-  | 'WINDSURF'
   | 'WORKER';
 
 interface LogContext {
@@ -123,14 +115,12 @@ function escapeStackText(stack: string): string {
 
 class Logger {
   private level: LogLevel | null = null;
-  private useColor: boolean;
   private logFilePath: string | null = null;
   private logFileInitialized: boolean = false;
   private logFileDate: string | null = null;
   private logFd: number | null = null;
 
   constructor() {
-    this.useColor = process.stdout.isTTY ?? false;
     // Don't initialize log file in constructor - do it lazily to avoid circular dependency
   }
 
@@ -490,7 +480,7 @@ class Logger {
 
   error(component: Component, message: string, context?: LogContext, data?: any): void {
     this.log(LogLevel.ERROR, component, message, context, data);
-    this.routeErrorToSink(message, context, data);
+    this.routeErrorToSink(data);
   }
 
   /**
@@ -501,7 +491,7 @@ class Logger {
    * covered too — but it passes the same `data` object, so we de-dupe by only
    * routing from the single `error()` entry point.
    */
-  private routeErrorToSink(message: string, context?: LogContext, data?: any): void {
+  private routeErrorToSink(data?: any): void {
     try {
       if (!errorSink || !(data instanceof Error)) return;
       // Pass the message as context so the sink can fingerprint on it too; the

@@ -8,27 +8,6 @@ Run the **OpenCode live harness smoke** workflow on a branch to check the pinned
 
 The check uses a temporary OpenCode profile, a local worker, two temporary Git repositories, and a scripted model on loopback. It verifies prompt and file-read capture, a fresh session's automatic project context, isolation from an unrelated checkout, and native explicit retrieval. It needs Bun, Python, and Git. OpenCode may download its public provider dependencies on a cold run. Configurations and model credentials from the user's installed profile are not used.
 
-## Pi
-
-```sh
-npx claude-mem install --ide pi
-```
-
-Restart Pi. The installer places a self-contained extension at `~/.pi/agent/extensions/claude-mem/index.js`, with an ESM manifest and readable license notices. `PI_CODING_AGENT_DIR` overrides the agent directory. Installation and `pi status` confirm extension-file presence; they do not check the Pi version or verify automatic memory capture.
-
-Pi 0.79.6 provides manual recall only. Automatic capture compatibility is source-reviewed for Pi 1.0.2 and 1.0.4; other or unknown versions need a compatibility check. Check your Pi version and update Pi yourself if needed using the [Pi capture compatibility and update guidance](./pi-native-capture.md#install-and-check-capture-compatibility). A compatible Pi host and Claude-Mem worker use Pi's genuine session ID, capture the prompt before tool results, and summarize once per turn. Worker failures leave Pi usable; excluded projects remain excluded.
-
-Pi provides Smart search by default through `mem_search`, `mem_timeline`, and `mem_get_observations`. Search for IDs, inspect a timeline, and fetch only the useful records. Context injection uses the worker's checkout resolver. Observations are labeled `pi`. Failed tool calls — including immediate schema validation failures emitted via `message_end` — are recorded as structured `{ is_error: true, error, validationIssues? }` observations with Pi's `Received arguments:` block stripped before storage. Setting `CLAUDE_MEM_PI_TOOL_HINT_ENABLED=true` (env or `settings.json`, default `false`) opts in to a one-shot allowlisted `<claude-mem-tool-hint>` block (≤ 400 chars) on the next turn after a validation failure.
-
-```sh
-npx claude-mem pi status
-npx claude-mem pi uninstall
-```
-
-The installed extension keeps the contributor's MIT text in `LICENSE.txt`, the complete project Apache license and notice in `CLAUDE-MEM-LICENSE.txt` and `CLAUDE-MEM-NOTICE.txt`, and TypeBox's MIT license and version provenance in `TYPEBOX-LICENSE.txt` and `TYPEBOX-PROVENANCE.json`. Install preflights these package inputs, replaces only its seven owned files, and restores the previous files if replacement fails. Uninstall preserves unrelated files.
-
-The recall design and text extraction build on [husniadil/pi-mem](https://github.com/husniadil/pi-mem), by Husni Adil Makmur, under MIT. The original [Pi adapter PR #2532](https://github.com/thedotmack/claude-mem/pull/2532) was closed by its author because native Pi uses HTTP. This integration follows that HTTP design.
-
 ## DeepSeek Harness
 
 Install DSH and its package manager (`pnpm`) first, then:
@@ -47,8 +26,8 @@ This integration adapts [Bleed00/dsh-claude-mem](https://github.com/Bleed00/dsh-
 
 ## Diagnostics and limits
 
-Use `npx claude-mem doctor` if the worker is unavailable. Pi and DSH honor persisted worker settings and environment overrides. A missing native bundle or failed DSH package-manager command is reported as an install failure. If the plugin installs but transcript setup is incomplete, the installer reports a warning with a retry command. Explicitly disabled transcript capture is preserved and reported.
+Use `npx claude-mem doctor` if the worker is unavailable. DSH honors persisted worker settings and environment overrides. A missing native bundle or failed DSH package-manager command is reported as an install failure. If the plugin installs but transcript setup is incomplete, the installer reports a warning with a retry command. Explicitly disabled transcript capture is preserved and reported.
 
-Pi and DSH currently require `--runtime worker`; the installer rejects their combination with server runtime before copying files. Full `npx claude-mem uninstall` removes the managed extension, DSH plugin from recorded profiles, and managed watch while retaining unrelated host settings.
+DSH currently requires `--runtime worker`; the installer rejects this combination with server runtime before copying files. Full `npx claude-mem uninstall` removes the DSH plugin from recorded profiles and the managed watch while retaining unrelated host settings.
 
-Source changes require `npm run build` before packing or installing from a checkout. Native bundles are produced by the release build and included in the npm package. The build preflights attribution before output writes, checks the exact supported TypeBox 1.1.24 package and full license, and bundles that same resolved entry. Update the dependency pin and full notice together for a later TypeBox version. Marketplace copies include the current root `LICENSE` and `NOTICE` pair.
+Source changes require `npm run build` before packing or installing from a checkout. Native bundles are produced by the release build and included in the npm package. The build preflights DSH attribution before output writes. Marketplace copies include the current root `LICENSE` and `NOTICE` pair.

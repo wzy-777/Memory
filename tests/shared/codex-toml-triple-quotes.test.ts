@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { codexHooksCheck } from '../../src/npx-cli/commands/doctor.js';
-import { registeredServers } from '../../src/services/teambrain/connected-apps.js';
 import {
   readTomlBooleanInTable,
   stripTomlComment,
@@ -156,13 +155,4 @@ describe('public consumers with triple-quoted Codex config values', () => {
     }
   });
 
-  it('registeredServers discovers Codex MCP servers after triple-quoted inline table fields', () => {
-    writeFileSync(
-      join(codexHome, 'config.toml'),
-      'mcp_servers = { linear = { note = """say "a # b" ok""" }, figma = { note = \'\'\'it\'s, local\'\'\' }, sentry = { command = "npx" } }\n',
-    );
-
-    const servers = registeredServers({ home: root, env: {}, platform: 'linux' });
-    expect(servers.map((server) => server.name).sort()).toEqual(['figma', 'linear', 'sentry']);
-  });
 });

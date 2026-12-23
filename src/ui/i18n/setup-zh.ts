@@ -457,4 +457,7 @@ export const setupZh: Record<string, string> = {
   "Work & evidence": "工作与依据",
   "Find a focus area…": "查找焦点区域…",
   "No focus areas match your search.": "没有与搜索匹配的焦点区域。",
+  'Choose where your memory lives': '选择记忆的存放位置',
+  'Choose where to store your memory': '选择记忆的存储位置',
+  'Saves on this computer.': '保存在这台电脑上。',
 };

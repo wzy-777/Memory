@@ -8,7 +8,7 @@ import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { SharedLedgerAdapter } from './shared-ledger-adapter.mjs';
 import { registerSharedFileWriter } from './shared-file-hooks.mjs';
-import { ensureLocalDeviceIdentity } from '../sync/local-device-identity.js';
+import { ensureLocalDeviceIdentity } from '../../shared/local-device-identity.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../sqlite/connection.js';
 import { isTransientSqliteBusy } from '../worker/db-init-retry.js';
 
@@ -28,9 +28,9 @@ async function saveFocus(body) {
   return JSON.parse(text);
 }
 
-// The worker's sync device id as CloudSync persisted it ('' before cloud sync first started, when every row is local).
+// This machine's local writer identity.
 const settings = SettingsDefaultsManager.loadFromFile(join(resolveDataDir(), 'settings.json'), true, { readOnly: true });
-let localDeviceId = settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID ?? '';
+let localDeviceId = '';
 let sharedDatabase = null;
 let stopSharedWriter = null;
 /** Each shared ledger write this run made, in order: `saved` once its shared records committed, and for a saved one
@@ -67,7 +67,7 @@ function openSharedWriter() {
   sharedDatabase.exec(`PRAGMA busy_timeout = ${SQLITE_BUSY_TIMEOUT_MS}`);
   let adapter;
   try {
-    localDeviceId = ensureLocalDeviceIdentity(sharedDatabase, join(resolveDataDir(), 'settings.json'), localDeviceId);
+    localDeviceId = ensureLocalDeviceIdentity(sharedDatabase, undefined, localDeviceId);
     adapter = new SharedLedgerAdapter(sharedDatabase, { directory: join(resolveDataDir(), 'work-view'), deviceId: localDeviceId,
       notify: change => { committed = true; rulesChanged ||= Boolean(change?.rules); },
       onPendingMaterialization: () => { pending = true; },
@@ -113,7 +113,7 @@ function savedNotes(attempts, failed) {
 let output = '';
 const print = (value) => { output += `${JSON.stringify(value, null, 2)}\n`; };
 try {
-  if (settings.CLAUDE_MEM_WORK_VIEW_SHARED_STATE === 'true' && writesLedger && existsSync(join(resolveDataDir(), 'claude-mem.db'))) openSharedWriter();
+  if (writesLedger && existsSync(join(resolveDataDir(), 'claude-mem.db'))) openSharedWriter();
   await runCli(process.argv.slice(2), { saveFocus, localDeviceId, print });
 }
 catch (error) { console.error(error.message); process.exitCode = 1; }

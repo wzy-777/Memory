@@ -3,7 +3,7 @@ import { logger } from '../../../utils/logger.js';
 import type { ObservationSearchResult } from '../../sqlite/types.js';
 import type { SessionStore } from '../../sqlite/SessionStore.js';
 import type { SearchOrchestrator } from '../search/SearchOrchestrator.js';
-import { parseStringListField } from '../../sync/string-list-field.js';
+import { parseStringListField } from '../../../shared/string-list-field.js';
 import { epochMs } from '../../../shared/epoch-ms.js';
 import { parseJsonArray } from '../../../shared/timeline-formatting.js';
 import { CorpusRenderer } from './CorpusRenderer.js';

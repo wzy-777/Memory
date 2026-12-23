@@ -10,7 +10,6 @@ import {
   sessionStartCardSlotClockOf,
   sessionStartCardSlotPath,
 } from '../../../src/shared/session-start-card-slot.js';
-import { TEAMBRAIN_DISCOVERY_LINE, TEAMBRAIN_DISCOVERY_NOTICE_MARKER } from '../../../src/shared/teambrain.js';
 import { paths } from '../../../src/shared/paths.js';
 import { serverSessionStartBudgetMs } from '../../../src/shared/host-hook-limits.js';
 import {
@@ -34,7 +33,6 @@ import { queryObservationsMulti, querySummariesMulti } from '../../../src/servic
 import { ModeManager } from '../../../src/services/domain/ModeManager.js';
 import { ServerClient } from '../../../src/services/hooks/server-client.js';
 import * as rulesImport from '../../../src/shared/claude-code-rules-import.js';
-import * as cursorContextGate from '../../../src/shared/cursor-context-gate.js';
 import { normalizePlatformSource } from '../../../src/shared/platform-source.js';
 import { SessionStore } from '../../../src/services/sqlite/SessionStore.js';
 
@@ -123,6 +121,7 @@ mock.module('../../../src/shared/worker-utils.js', () => ({
     return workerModelContext !== null && !isTerminalRender ? workerModelContext : workerContext;
   },
   getWorkerPort: () => 37777,
+  getViewerBaseUrl: (port: number) => `http://localhost:${port}`,
   isWorkerFallback: (result: unknown) => workerUnreachable
     || (typeof result === 'object' && result !== null && (result as { reason?: unknown }).reason === 'worker_unreachable'),
   isWorkerUnavailableError: realWorkerUtilsSnapshot.isWorkerUnavailableError,
@@ -434,27 +433,25 @@ describe('contextHandler SessionStart path', () => {
     } finally { rmSync(marker, { force: true }); }
   });
 
-  it('preserves exact fits and fits TeamBrain after accounting for every separator', async () => {
+  it('preserves exact fits and respects the output limit without cutting rows', async () => {
     const { composeSessionStartContext } = await import('../../../src/cli/handlers/context.js');
     // The timeline body comes last, so later updates can append rows to it.
-    expect(composeSessionStartContext('body', 'notice', 'team', 18))
-      .toBe('notice\n\nteam\n\nbody');
+    expect(composeSessionStartContext('body', 'notice', 18)).toBe('notice\n\nbody');
     const body = Array.from({ length: 200 }, () => 'row').join('\n');
-    const output = composeSessionStartContext(body, 'notice', 'brief '.repeat(300), 1_000);
+    const output = composeSessionStartContext(body, 'notice', 1_000);
     expect(output.length).toBeLessThanOrEqual(1_000);
     expect(output.startsWith('notice\n\n')).toBe(true);
-    expect(output).toContain('TeamBrain brief left out');
     expect(output.endsWith(body)).toBe(true);
-    expect(composeSessionStartContext('x'.repeat(1_100), 'notice', '', 1_000))
+    expect(composeSessionStartContext('x'.repeat(1_100), 'notice', 1_000))
       .toContain('Recent context omitted');
   });
 
   it('preserves complete records and code fences when they fit, and never cuts them when they do not', async () => {
     const { composeSessionStartContext } = await import('../../../src/cli/handlers/context.js');
     const body = '# old\n# newest\n```js\nconst emoji = "😀";\n```';
-    expect(composeSessionStartContext(body, 'notice', '', 200))
+    expect(composeSessionStartContext(body, 'notice', 200))
       .toBe('notice\n\n' + body);
-    const omitted = composeSessionStartContext(body.repeat(100), 'notice', '', 200);
+    const omitted = composeSessionStartContext(body.repeat(100), 'notice', 200);
     expect(omitted).toContain('Recent context omitted');
     expect(omitted).not.toContain('```');
     expect(omitted).not.toContain('# old');
@@ -653,7 +650,7 @@ describe('contextHandler SessionStart path', () => {
     { name: 'Claude fallback', provider: 'codex', quotaFallback: ' claude ', expectHint: true },
     { name: 'gateway fallback', provider: 'openrouter', baseUrl: 'https://cmem.ai/api/gateway', fallbackAt: true, expectHint: true },
     { name: 'source mapped to Claude', provider: 'codex', quotaFallback: 'gemini', bySource: '{"claude":"claude"}', expectHint: true },
-    { name: 'source mapped elsewhere', provider: 'codex', quotaFallback: 'gemini', bySource: '{"cursor":"gemini"}', expectHint: false },
+    { name: 'source mapped elsewhere', provider: 'codex', quotaFallback: 'gemini', bySource: '{"devin":"gemini"}', expectHint: false },
     { name: 'malformed source map', provider: 'codex', quotaFallback: 'gemini', bySource: '{"claude":"nope"}', expectHint: false },
   ];
 
@@ -759,7 +756,7 @@ describe('contextHandler SessionStart path', () => {
   });
 
   describe('saved rules (CLAUDE_MEM_RULES_INJECT_MODE)', () => {
-    const hosts = ['claude-code', 'codex', 'cursor', 'devin', 'gemini', 'kimi', 'kiro', 'mcode', 'muse-code', 'windsurf', 'zcode', 'antigravity-cli', 'atomcode', 'raw'];
+    const hosts = ['claude-code', 'codex', 'devin', 'gemini', 'kimi', 'kiro', 'mcode', 'muse-code', 'zcode', 'atomcode', 'raw'];
     const plainUrl = (host: string) => '/api/context/inject?projects=parent-project%2Crepo-project'
       + `&platformSource=${encodeURIComponent(normalizePlatformSource(host))}&cwd=%2Ftmp%2Frepo&projectMode=`;
     const sessionStart = async (input: object) => {
@@ -795,18 +792,6 @@ describe('contextHandler SessionStart path', () => {
         expect((await sessionStart({ platform: 'codex' })).context).toContain('cached block');
       } finally {
         removeContextCache(keys);
-      }
-    });
-
-    it('asks for no rules where a Cursor rule file already holds them', async () => {
-      rulesInjectMode = 'smart';
-      const ruleFile = spyOn(cursorContextGate, 'cursorRuleHoldsTimeline').mockReturnValue(true);
-      try {
-        expect((await sessionStart({ platform: 'cursor', sessionId: crypto.randomUUID() })).urls).toEqual([plainUrl('cursor') + '&omitSavedRules=true']);
-        ruleFile.mockReturnValue(false);
-        expect((await sessionStart({ platform: 'cursor', sessionId: crypto.randomUUID() })).urls[0]).toContain('checkoutProject=');
-      } finally {
-        ruleFile.mockRestore();
       }
     });
 
@@ -1027,20 +1012,6 @@ describe('contextHandler SessionStart path', () => {
       expect(lines.at(-2)).toBe('');
       expect(lines.at(-1)).toMatch(/^View Observations Live @ \S+ · 2 lines$/);
       expect(readFileSync(slotFile, 'utf-8')).not.toContain('Setup is waiting');
-    });
-
-    it('keeps the TeamBrain discovery line in the message and out of the card: it is marked shown now, and the card can still fail to draw', async () => {
-      const discoveryMarker = path.join(paths.dataDir(), TEAMBRAIN_DISCOVERY_NOTICE_MARKER);
-      rmSync(discoveryMarker, { force: true });
-      const slotFile = slotFileOf('card-discovery');
-      const result = await start('card-discovery', slotFile);
-      expect(result.systemMessage!.split('\n')).toEqual([
-        TEAMBRAIN_DISCOVERY_LINE,
-        '',
-        expect.stringMatching(/^View Observations Live @ \S+ · 2 lines$/),
-      ]);
-      expect(readFileSync(slotFile, 'utf-8')).not.toContain(TEAMBRAIN_DISCOVERY_LINE);
-      expect(existsSync(discoveryMarker)).toBe(true);
     });
 
     it('sends the whole banner when the file is refused or cannot be written', async () => {

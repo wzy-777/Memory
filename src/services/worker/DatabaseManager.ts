@@ -4,37 +4,25 @@ import { SessionStore } from '../sqlite/SessionStore.js';
 import { SessionSearch } from '../sqlite/SessionSearch.js';
 import { openGuardedSqliteDatabase } from '../sqlite/connection.js';
 import { createMeaningSearchIndex, type MeaningSearchIndex } from '../vector/VectorIndexer.js';
-import { CloudSync, isCloudSyncConfigured } from '../sync/CloudSync.js';
 import { BackupManager, type BackupSettingKeys } from '../backup/BackupManager.js';
 import { SettingsDefaultsManager, type SettingsDefaults } from '../../shared/SettingsDefaultsManager.js';
 import { USER_SETTINGS_PATH, DB_PATH, DATA_DIR, ensurePrivateDir } from '../../shared/paths.js';
 import { MediaStore } from '../media/store.js';
-import { MediaCloudClient, MediaCloudReplicaResolver, MediaCloudSync, mediaCloudUploadsEnabled } from '../media/cloud.js';
-import { cmemProOrigin } from '../../shared/cmem-gateway.js';
 import { MediaError } from '../../shared/media-contract.js';
+import { ensureLocalDeviceIdentity } from '../../shared/local-device-identity.js';
 import { logger } from '../../utils/logger.js';
-import { clearSyncHealth, defaultSyncHealthFilePath } from '../../shared/sync-health.js';
-import { purgeUndrainableSyncOutbox } from '../sync/outbox-purge.js';
 import { purgeLinkedToolUses } from '../sqlite/tool-uses.js';
 import { parseRetentionDays } from '../../shared/retention-days.js';
 import type { DBSession } from '../worker-types.js';
-import { ensureLocalDeviceIdentity } from '../sync/local-device-identity.js';
-import { SyncRecoveryReader } from '../sync/SyncRecoveryReader.js';
-import { initializeConflictRecoverySchema, SyncConflictRecovery } from '../sync/SyncConflictRecovery.js';
 
 export class DatabaseManager {
   private db: Database | null = null;
   private sessionStore: SessionStore | null = null;
   private sessionSearch: SessionSearch | null = null;
   private meaningSearch: MeaningSearchIndex | null = null;
-  private cloudSync: CloudSync | null = null;
-  private syncRecoveryReader: SyncRecoveryReader | null = null;
-  private syncConflictRecovery: SyncConflictRecovery | null = null;
   private backupManager: BackupManager | null = null;
   private mediaStore: MediaStore | null = null;
   private mediaCleanupTimer: ReturnType<typeof setInterval> | null = null;
-  private mediaCloudSync: MediaCloudSync | null = null;
-  private mediaReplicaResolver: MediaCloudReplicaResolver | null = null;
 
   private rawSearchEnabled = false;
   private searchIndexAbort = new AbortController();
@@ -59,24 +47,11 @@ export class DatabaseManager {
 
     const settings = SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH);
     this.rawSearchEnabled = settings.CLAUDE_MEM_TOOL_USES_SEARCH_ENABLED === 'true';
-    // Shared local work has an origin before credentials exist. Later cloud
-    // configuration reuses this identity rather than orphaning its records.
-    settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID = ensureLocalDeviceIdentity(this.db, USER_SETTINGS_PATH, settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID);
 
-    // Cloud sync is active iff token, user id, and Hub URL are all non-empty
-    // (CloudSync.isConfigured's exact predicate). Evaluated once here and
-    // shared with SessionStore: sync_outbox rows are only ever deleted by
-    // CloudSync's ack path, so an install without a CloudSync must not
-    // produce mutation ops either — they would accumulate forever.
-    const cloudSyncConfigured = isCloudSyncConfigured(settings);
-
-    // The launch schema is SyncHub-native. SessionStore marks any pre-launch
-    // local corpus as a nonqueued baseline once; only subsequent writes enter
-    // the canonical v2 outbox.
     this.sessionStore = new SessionStore(this.db, {
-      syncOpsEnabled: cloudSyncConfigured,
       onSearchDocumentSaved: () => this.meaningSearch?.indexer.noteDocumentsChanged(),
     });
+    this.sessionStore.setLocalSyncDeviceId(ensureLocalDeviceIdentity(this.db));
     this.sessionSearch = new SessionSearch(this.db);
     this.mediaStore = new MediaStore(this.db, DATA_DIR);
     const reconcileMedia = () => {
@@ -92,51 +67,6 @@ export class DatabaseManager {
     reconcileMedia();
     this.mediaCleanupTimer = setInterval(reconcileMedia, 30_000);
     this.mediaCleanupTimer.unref?.();
-
-    // Media upload/deletion runs beside, never inside, native text sync.
-    // Queued cloud deletions drain whenever sync credentials exist; uploads
-    // additionally require CLAUDE_MEM_MEDIA_CAPTURE_ENABLED.
-    const mediaCloudClient = cloudSyncConfigured
-      ? new MediaCloudClient({ baseUrl: cmemProOrigin(), token: settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN })
-      : null;
-    this.mediaReplicaResolver = new MediaCloudReplicaResolver(this.mediaStore, mediaCloudClient);
-    if (mediaCloudClient) {
-      this.mediaCloudSync = new MediaCloudSync(this.db, this.mediaStore, mediaCloudClient, {
-        // Read fresh each drain (every 30 s): the "Keep images" switch saves
-        // to settings.json and must take effect without a restart.
-        uploadsEnabled: () => mediaCloudUploadsEnabled(SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH)),
-      });
-      this.mediaCloudSync.start();
-    }
-
-
-    // Inactive installs get null so the write-site `getCloudSync()?.notify()`
-    // nudges are free no-ops.
-    if (cloudSyncConfigured) {
-      this.cloudSync = new CloudSync(this.db, settings, { healthFilePath: defaultSyncHealthFilePath() });
-      const deviceId = this.cloudSync.status().deviceId;
-      this.syncRecoveryReader = new SyncRecoveryReader(DB_PATH, deviceId, () => this.cloudSync!.recoveryFlags());
-      initializeConflictRecoverySchema(this.db);
-      // Repair POSTs carry the token, so they get only the hub URL CloudSync
-      // validated; a refused URL leaves repair unavailable, not pointed at it.
-      const hubUrl = this.cloudSync.requestHubUrl();
-      if (hubUrl) {
-        this.syncConflictRecovery = new SyncConflictRecovery(this.db, {
-          deviceId, userId: settings.CLAUDE_MEM_CLOUD_SYNC_USER_ID,
-          hubUrl, authToken: settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN,
-          readEvidence: (kind, originLocalId) => this.syncRecoveryReader!.conflictEvidence(kind, originLocalId),
-          listEvidence: limit => this.syncRecoveryReader!.conflicts(limit),
-        });
-      }
-    } else {
-      // Sync is off: no banner for a feature not in use, and no queue that
-      // nothing will ever drain (#4228).
-      clearSyncHealth();
-      purgeUndrainableSyncOutbox(this.db);
-    }
-    // Work-state reads fold native rows as this device's writes (the order
-    // other devices and cmem.ai use), under the id CloudSync resolved.
-    this.sessionStore.setLocalSyncDeviceId(this.cloudSync?.status().deviceId ?? settings.CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID);
 
     purgeLinkedToolUses(this.db, parseRetentionDays(settings.CLAUDE_MEM_TOOL_USES_RETENTION_DAYS));
 
@@ -159,16 +89,7 @@ export class DatabaseManager {
     this.searchIndexAbort = new AbortController();
     if (this.mediaCleanupTimer) clearInterval(this.mediaCleanupTimer);
     this.mediaCleanupTimer = null;
-    this.mediaCloudSync?.stop();
-    this.mediaCloudSync = null;
-    this.mediaReplicaResolver = null;
     this.mediaStore = null;
-
-    this.cloudSync?.stop();
-    this.cloudSync = null;
-    this.syncRecoveryReader?.close();
-    this.syncRecoveryReader = null;
-    this.syncConflictRecovery = null;
 
     await this.backupManager?.stop();
     this.backupManager = null;
@@ -199,12 +120,6 @@ export class DatabaseManager {
     return this.mediaStore;
   }
 
-  /** Lazy second-device media resolution for viewer reads (no-op for native media). */
-  getMediaReplicaResolver(): MediaCloudReplicaResolver {
-    if (!this.mediaReplicaResolver) throw new Error('Database not initialized');
-    return this.mediaReplicaResolver;
-  }
-
   getSessionSearch(): SessionSearch {
     if (!this.sessionSearch) {
       throw new Error('Database not initialized');
@@ -229,13 +144,6 @@ export class DatabaseManager {
       await stopped;
     }
   }
-
-  getCloudSync(): CloudSync | null {
-    return this.cloudSync;
-  }
-
-  getSyncRecoveryReader(): SyncRecoveryReader | null { return this.syncRecoveryReader; }
-  getSyncConflictRecovery(): SyncConflictRecovery | null { return this.syncConflictRecovery; }
 
   getBackupManager(): BackupManager | null {
     return this.backupManager;

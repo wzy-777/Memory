@@ -1,7 +1,6 @@
-import { SETUP_FUNNEL_VERSION, SETUP_STEPS, isSetupId, type SetupAction, type SetupCheckoutFailure, type SetupCloudSyncOffer, type SetupError, type SetupEvent, type SetupStep, type SetupTelemetryContext } from '../../../../shared/setup-funnel.ts'
-import { setTimeoutThenWaitUntilCloudPageVisible } from '../live/served-from.ts'
+import { SETUP_FUNNEL_VERSION, SETUP_STEPS, isSetupId, type SetupAction, type SetupBranch, type SetupError, type SetupEvent, type SetupStep, type SetupTelemetryContext } from '../../../../shared/setup-funnel.ts'
 
-export interface VisitState { branch: 'home' | 'go'; branch_confirmed: boolean; importComplete?: boolean }
+export interface VisitState { branch: SetupBranch; branch_confirmed: boolean }
 type PendingEvent = Omit<SetupEvent, 'setup_flow_id' | 'already_pro'>
 type Visit = { id: string; step: SetupStep; state: VisitState }
 
@@ -28,10 +27,10 @@ export function createSetupTracker(send: (event: SetupEvent) => Promise<void>, o
     event: name, event_id: uuid(), setup_funnel_version: SETUP_FUNNEL_VERSION, visit_id: origin.id, step: origin.step,
     branch: origin.state.branch, branch_confirmed: origin.state.branch_confirmed, occurred_at: now(), ...extra,
   }) : null
-  const recordError = (error_code: SetupError, checkout_failure?: SetupCheckoutFailure, origin = visit) => {
+  const recordError = (error_code: SetupError, origin = visit) => {
     const key = `${origin?.id}:${error_code}`
     if (errors.has(key)) return
-    const item = event('setup_step_error', { error_code, ...(checkout_failure ? { checkout_failure } : {}) }, origin)
+    const item = event('setup_step_error', { error_code }, origin)
     if (item) { errors.add(key); deliver(item) }
   }
   return {
@@ -43,21 +42,19 @@ export function createSetupTracker(send: (event: SetupEvent) => Promise<void>, o
     view(step: SetupStep, state: VisitState) {
       if (completed || visit?.step === step) return
       if (visit) {
-        const direction = visit.step === 'import' && step === 'finish-setup'
-          ? state.importComplete ? 'forward' : 'back'
-          : SETUP_STEPS.indexOf(step) > SETUP_STEPS.indexOf(visit.step) ? 'forward' : 'back'
+        const direction = SETUP_STEPS.indexOf(step) > SETUP_STEPS.indexOf(visit.step) ? 'forward' : 'back'
         deliver(event('setup_step_transitioned', { to_step: step, direction })!)
       }
       visit = { id: uuid(), step, state: { ...state } }; hidden = false
       deliver(event('setup_step_viewed')!)
     },
-    action(action: SetupAction, state?: VisitState, offer?: SetupCloudSyncOffer) {
-      const item = event('setup_step_action', { action, ...(state ? { branch: state.branch, branch_confirmed: state.branch_confirmed } : {}), ...(offer ? { cloud_sync_offer: offer } : {}) })
+    action(action: SetupAction, state?: VisitState) {
+      const item = event('setup_step_action', { action, ...(state ? { branch: state.branch, branch_confirmed: state.branch_confirmed } : {}) })
       if (item && !completed) deliver(item)
     },
     error: recordError,
     /** An async request may fail after navigation; keep the visit that launched it. */
-    failure(error_code: SetupError) { const origin = visit; return () => recordError(error_code, undefined, origin) },
+    failure(error_code: SetupError) { const origin = visit; return () => recordError(error_code, origin) },
     visibility(visible: boolean) {
       if (visible) { hidden = false; return }
       if (hidden || completed) return
@@ -92,14 +89,13 @@ export async function readSetupTelemetryContext(): Promise<SetupTelemetryContext
 export function connectSetupTelemetry(ready: (context: SetupTelemetryContext | null) => void,
   read = readSetupTelemetryContext, retryMs = 1_000): () => void {
   let stopped = false
-  let cancelRetry: (() => void) | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
   const connect = async () => {
     try { const context = await read(); if (!stopped) ready(context) }
-    // A hidden cloud tab retries once it is shown again, so it does not keep the cloud viewer's machine awake.
-    catch { if (!stopped) cancelRetry = setTimeoutThenWaitUntilCloudPageVisible(() => void connect(), retryMs) }
+    catch { if (!stopped) retry = setTimeout(() => void connect(), retryMs) }
   }
   void connect()
-  return () => { stopped = true; cancelRetry?.() }
+  return () => { stopped = true; if (retry) clearTimeout(retry) }
 }
 
 export async function sendSetupEvent(event: SetupEvent): Promise<void> {

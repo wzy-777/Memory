@@ -17,7 +17,6 @@ import { hasForwardedClientHeaders, hasLoopbackHostHeader, isLocalhost } from '.
 import { WorkStateSource, type WorkViewSnapshot } from '../../../work-view/data-source.mjs';
 import { WorkViewReadWorkerClient } from '../../../work-view/WorkViewReadWorkerClient.js';
 import { boundedDurationMs, type WorkViewReadPurpose } from '../../../work-view/WorkViewReadProtocol.js';
-import type { ViewerSyncStatus } from '../../../../shared/viewer-sync-status.js';
 import { workViewOverview, workViewRequestDetail } from '../../../work-view/overview.js';
 import { FILE_CONTENT_TYPES } from '../../../work-view/work-product.mjs';
 import { contentFingerprint, priorContentFingerprint, LocalReviewStore } from '../../../work-view/review-store.js';
@@ -36,9 +35,6 @@ import { resolveOpenAICompatReasoning } from '../../reasoning-budget.js';
 import { AutoRefreshWorker, OWNER_REFRESH_REASON, refreshIntervalMs } from '../../../work-view/auto-refresh-worker.mjs';
 import { readNeedsOffThread, readRefreshOffThread, type RefreshReadRequest } from '../../../work-view/refresh-needs-reader.mjs';
 import { buildRefreshTask } from '../../../work-view/refresh-task.js';
-import { HostedIntent } from '../../../work-view/hosted-intent.js';
-import { FocusShareError, FocusShares } from '../../../work-view/focus-share.js';
-import { FocusSharePublisher } from '../../../work-view/focus-share-publisher.js';
 import { cmemProOrigin } from '../../../../shared/cmem-gateway.js';
 import { isOpenRouterApiUrl } from '../../../../shared/openrouter-base-url.js';
 import { FOCUS_CHANGED_MESSAGE, focusChangeVersion } from '../../../../shared/focus-change-version.js';
@@ -52,15 +48,13 @@ export { isReportedReadyForCheck } from '../../../work-view/review-readiness.js'
 import { configuredFocusJudge } from '../../../work-view/focus-judge.mjs';
 import { BaseRouteHandler } from '../BaseRouteHandler.js';
 import { captureEvent } from '../../../telemetry/telemetry.js';
-import { ownMemorySynced } from '../../../sync/own-memory-synced.js';
 import { isForeignBrowserRead, isForeignLoopbackBrowserWrite } from './SettingsRoutes.js';
 import { validateBody } from '../middleware/validateBody.js';
 import type { SetupScan, SetupScanState } from '../../../prompt-import/setup-scan.js';
-import { readHistoryCounts, type HistoryImport } from '../../../setup/history-import.js';
 import { createSetupTelemetry } from '../../../setup/telemetry.js';
 import { createSetupInstallerResumer } from '../../../setup/resume-installer.js';
-import { hasActiveSetupSession, hasHostedObserver, hasProConfiguration, readSetupState, setupStatePath, writeSetupState, type SetupCheckout, type SetupCheckoutServed, type SetupStateFile, type SetupStateView } from '../../../../shared/setup-state.js';
-import { historyImportRunning, SETUP_BRANCHES, SETUP_CHECKOUT_FAILURES, SETUP_CLOUD_SYNC_OFFERS, SETUP_DEVICE_CODE_PATTERN, SETUP_INSTALLER_STAGES, SETUP_MEMORY_BILLINGS, setupCloudSyncOffer } from '../../../../shared/setup-funnel.js';
+import { hasActiveSetupSession, hasHostedObserver, hasProConfiguration, readSetupState, setupStatePath, writeSetupState, type SetupStateFile, type SetupStateView } from '../../../../shared/setup-state.js';
+import { SETUP_BRANCHES, SETUP_INSTALLER_STAGES, SETUP_MEMORY_BILLINGS } from '../../../../shared/setup-funnel.js';
 import { hasPendingInstallSetup, SETUP_DSH_PROFILE_MAX_CHARACTERS, SETUP_INSTALL_NOTE_MAX_CHARACTERS, SETUP_INSTALL_STATUSES } from '../../../../shared/setup-install.js';
 import {
   CONTINUABLE_PLATFORMS, CONVERSATION_CONTINUATION_UNAVAILABLE, CONVERSATION_SEND_SCOPE_PATTERN, CONVERSATION_SESSION_UUID_PATTERN, OPEN_IN_APP_CLICK_ID_PATTERN, type ConversationContinuation, type ConversationContinuationNotice,
@@ -271,10 +265,6 @@ const conversationContinuationQuery = z.object({
   conversationSessionId: z.string().min(1),
 });
 
-// Shared focus pages. cmem.ai checks the page's shape (src/lib/focus-share/snapshot.ts there); here it only has to be an object.
-const focusShareAreaBody = z.object({ focusAreaId: focusAreaIdField }).strict();
-const focusShareCommentBody = z.object({ focusAreaId: focusAreaIdField, body: z.string().trim().min(1).max(4000) }).strict();
-
 /** The owner's answer to the judge's "Looks like part of <request>" on a card. */
 const suggestionBody = z.object({
   conversationKey: z.string().min(1).max(2000),
@@ -284,13 +274,9 @@ const suggestionBody = z.object({
 
 // The viewer's page ids (src/ui/my-work/src/live/usage.ts `UsageView`: setup plus App.tsx `View`): a closed list, so a
 // usage report can carry nothing else. A focus area is My Work filtered to that area, so it counts as `work`, never by name.
-// `view_hosted_plans` is the "See plans and pricing" click on Work View's hosted offer, with the Cloud Sync plan setup
-// kept, if any (the same closed values the setup funnel's action carries). It comes after setup, when the installer's
-// setup session (and so the setup event route) is gone, so it is counted here.
 const usageBody = z.discriminatedUnion('event', [
   z.object({ event: z.literal('opened'), view: z.enum(WORK_VIEW_USAGE_VIEWS) }).strict(),
   z.object({ event: z.literal('switched'), view: z.enum(WORK_VIEW_USAGE_VIEWS), previousView: z.enum(WORK_VIEW_USAGE_VIEWS) }).strict(),
-  z.object({ event: z.literal('view_hosted_plans'), cloudSyncOffer: z.enum(SETUP_CLOUD_SYNC_OFFERS).optional() }).strict(),
 ]);
 
 /** The line that makes Claude Code load the approved rules with the owner's user-level instructions.
@@ -302,15 +288,6 @@ export function myRulesImportLine(rulesFilePath: string): string {
 interface WorkStateWrite { project: string; listName: string; fields: Record<string, string | number | boolean | null> }
 
 interface WorkViewOptions {
-  saveSharedReview?: (input: { descriptor: import('../../../work-view/shared-reviews.mjs').SharedReviewDescriptor; checked: boolean; expectedHash: string | null }) => { changed: number };
-  prepareSharedOwnerAction?: () => Promise<void>;
-  answerSharedSuggestion?: (conversationKey: string, action: 'join' | 'not-this', expectedHash: string | null) => unknown;
-  persistSharedCopy?: (requestId: string, entry: { fingerprint: string; copy: unknown; generatedAt: number }) => void;
-  saveSharedLedgerFile?: (name: string, value: unknown) => void;
-  wakeSharedLedger?: (committed: boolean, rulesChanged: boolean) => void;
-  getSharedStatus?: () => Record<string, unknown>;
-  getSyncStatus?: () => ViewerSyncStatus;
-  updateViewerActivity?: (viewerId: string, visible: boolean, sequence: number) => boolean;
   databasePath?: string;
   reviewPath?: string;
   pollIntervalMs?: number;
@@ -338,14 +315,6 @@ interface WorkViewOptions {
   setupTelemetry?: ReturnType<typeof createSetupTelemetry>;
   /** Read for `alreadyPro`; defaults to ~/.claude-mem/settings.json. */
   settingsPath?: string;
-  /** Finish Setup's history upload to CMEM Pro. Without it POST /api/setup/import and /api/setup/import/stop answer 503. */
-  historyImport?: HistoryImport | null;
-  /** Setup extraction only. Ongoing automatic refresh continues to use the local agent runner. */
-  hostedIntent?: Pick<HostedIntent, 'run' | 'state'> | null;
-  /** Shared focus pages on cmem.ai. Defaults to the cloud sync credential and focus-shares.json beside settings.json. */
-  focusShares?: Pick<FocusShares, 'connected' | 'list' | 'publish' | 'stop' | 'comments' | 'comment'> | null;
-  /** How often shared focus pages are republished from this worker; 0 stops the timer (tests). */
-  focusSharePublishEveryMs?: number;
   /**
    * Sends the owner's message from My Work to a Claude Code or Codex conversation as one turn. Without it the
    * conversation routes answer 503. Its onChange should be publishConversationContinuation, as the worker's is.
@@ -357,9 +326,7 @@ interface WorkViewOptions {
 export interface SetupWorkItem { groupId: string; title: string; platform: string | null; lastActiveAt: string | null; progressPercent: number | null }
 const SETUP_WORK_SHOWN = 5;
 
-const setupScanBody = z.object({ improveProduct: z.boolean().optional() }).strict();
-const setupScanConsentBody = z.object({ upload: z.boolean(), agents: z.array(z.enum(['claude-code', 'codex', 'gemini-cli', 'antigravity-cli', 'opencode'])).optional(), improveProduct: z.boolean().optional() }).strict();
-const setupScanPreferencesBody = z.object({ improveProduct: z.boolean() }).strict();
+const setupScanBody = z.object({}).strict();
 // Request-size and abuse caps on loopback writes, set about twice what the installer offers today (measured
 // 2026-11-11: 19 agents in ide-detection.ts, 30 bundled skills, the longest id 17 characters). The email cap is RFC 5321's 254-character path
 // limit; the legacy signup note's is SETUP_INSTALL_NOTE_MAX_CHARACTERS (setup-install.ts), the
@@ -403,50 +370,15 @@ function redactSetupInstall(install: SetupStateFile['install']): SetupStateFile[
   return { ...install, selection: email ? { ...selection, emailProvided: true } : selection };
 }
 
-/**
- * The device code is no page's to read either: typed into someone else's signed-in browser, it would connect this
- * device to their account. The served state says only that one waits; the setup page reads it from the origin-guarded
- * GET /api/setup/checkout/device-code.
- */
-function redactSetupCheckout(checkout: SetupCheckout | null): SetupCheckoutServed | null {
-  if (!checkout) return null;
-  const { deviceCode, ...served } = checkout;
-  return deviceCode && checkout.state === 'waiting' ? { ...served, deviceCodeWaiting: true } : served;
-}
-
-// Cloud Sync can use the existing provider. An explicit offer never changes a local or legacy hosted choice.
+// The local storage choice; a single branch.
 const setupChoiceBody = z.object({
   branch: z.enum(SETUP_BRANCHES),
   memoryBilling: z.enum(SETUP_MEMORY_BILLINGS),
-  cloudSyncOffer: z.enum(SETUP_CLOUD_SYNC_OFFERS).optional(),
-  shareWorkView: z.literal(true).optional(),
-  openCheckout: z.literal(true).optional(),
-}).strict().refine(choice => !choice.cloudSyncOffer || (choice.branch === 'go' && choice.memoryBilling === 'existing'), {
-  message: 'A Cloud Sync offer requires On The Go with your existing memory provider.',
-}).refine(choice => !choice.shareWorkView || !!choice.cloudSyncOffer, {
-  message: 'Work View sharing requires an explicit standalone Cloud Sync offer.',
-}).refine(choice => !choice.openCheckout || !!choice.cloudSyncOffer, {
-  message: 'Select a Cloud Sync offer to open its checkout.',
-});
+}).strict();
 const setupInstallerBody = z.object({
   stage: z.enum(SETUP_INSTALLER_STAGES),
   error: z.string().max(2000).nullable().optional(),
-  /** The installer mirrors the pairing checkout it is running (funnel Phase 8). */
-  checkout: z.enum(['waiting', 'paid', 'failed']).optional(),
-  /** The pairing's code, sent with `waiting` so the setup page can show it; paid and failed clear it. */
-  deviceCode: z.object({
-    userCode: z.string().regex(SETUP_DEVICE_CODE_PATTERN),
-    // The installer sends Date#toISOString(); nothing else is a time this field takes.
-    expiresAt: z.string().max(40).refine(value => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value).nullable(),
-  }).strict().optional(),
-  /** Why a failed checkout failed, for setup telemetry. */
-  checkoutFailure: z.enum(SETUP_CHECKOUT_FAILURES).optional(),
-}).strict().refine(body => !body.deviceCode || body.checkout === 'waiting', {
-  message: 'A device code is reported only while checkout waits.',
-}).refine(body => !body.checkoutFailure || body.checkout === 'failed', {
-  message: 'A checkout failure is reported only with a failed checkout.',
-});
-const setupCheckoutBody = z.object({}).strict();
+}).strict();
 const setupResumeBody = z.object({ retry: z.boolean().optional() }).strict();
 const setupCompleteBody = z.object({
   /** Finish Setup's picked tools; the installer sets up the local ones it has not installed. */
@@ -455,7 +387,6 @@ const setupCompleteBody = z.object({
   // Checked separately so a bad analytics payload cannot block real setup.
   telemetry: z.unknown().optional(),
 }).strict();
-const setupImportBody = z.object({}).strict();
 
 type HumanCopyProvider = ReturnType<typeof chatCompletionsHumanCopyProvider> & {
   configKey?: string;
@@ -584,14 +515,6 @@ export function defaultAutoRefresh(ledgerDir: string, settingsPath = USER_SETTIN
 const ACTIVITY_REFRESH_WINDOW_MS = 120_000;
 
 export class WorkViewRoutes extends BaseRouteHandler {
-  private readonly saveSharedReview: WorkViewOptions['saveSharedReview'];
-  private readonly prepareSharedOwnerAction: WorkViewOptions['prepareSharedOwnerAction'];
-  private readonly answerSharedSuggestion: WorkViewOptions['answerSharedSuggestion'];
-  private saveSharedLedgerFile: WorkViewOptions['saveSharedLedgerFile'];
-  private readonly wakeSharedLedger: WorkViewOptions['wakeSharedLedger'];
-  private readonly getSharedStatus: WorkViewOptions['getSharedStatus'];
-  private readonly getSyncStatus: (() => ViewerSyncStatus) | undefined;
-  private readonly updateViewerActivity: WorkViewOptions['updateViewerActivity'];
   private source: WorkStateSource;
   private sourceReader: WorkViewReadWorkerClient;
   private lastSnapshotDiagnostic: { purpose: WorkViewReadPurpose; postprocessMs: number } | null = null;
@@ -631,24 +554,11 @@ export class WorkViewRoutes extends BaseRouteHandler {
   private ledgerDir: string | null;
   private databasePath: string;
   private setupWorkCache: { signature: string; work: SetupWorkItem[] | null } | null = null;
-  private historyImport: HistoryImport | null;
-  private unsubscribeHistoryImport: (() => void) | null = null;
-  private hostedIntent: Pick<HostedIntent, 'run' | 'state'> | null;
-  private focusShares: NonNullable<WorkViewOptions['focusShares']> | null;
-  private focusSharePublisher: FocusSharePublisher | null;
   private resumeSetup: (retry?: boolean) => Promise<void>;
   private readonly conversationContinuationRunner: ConversationContinuationRunner | null;
 
   constructor(options: WorkViewOptions = {}) {
     super();
-    this.saveSharedReview = options.saveSharedReview;
-    this.prepareSharedOwnerAction = options.prepareSharedOwnerAction;
-    this.answerSharedSuggestion = options.answerSharedSuggestion;
-    this.saveSharedLedgerFile = options.saveSharedLedgerFile;
-    this.wakeSharedLedger = options.wakeSharedLedger;
-    this.getSharedStatus = options.getSharedStatus;
-    this.getSyncStatus = options.getSyncStatus;
-    this.updateViewerActivity = options.updateViewerActivity;
     this.conversationContinuationRunner = options.conversationContinuationRunner ?? null;
     this.pollIntervalMs = options.pollIntervalMs ?? 1000;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? 15000;
@@ -664,7 +574,7 @@ export class WorkViewRoutes extends BaseRouteHandler {
     this.sourceReader = new WorkViewReadWorkerClient({ databasePath: options.databasePath ?? DB_PATH, ledgerDir, pollIntervalMs: this.pollIntervalMs });
     this.reviews = new LocalReviewStore(options.reviewPath ?? join(DATA_DIR, 'work-view-reviews.db'));
     this.humanCopy = options.humanCopy === undefined
-      ? new HumanCopyWorker({ provider: configuredHumanCopyProvider(), cachePath: join(DATA_DIR, 'work-view', 'human-copy.json'), persistSharedCopy: options.persistSharedCopy,
+      ? new HumanCopyWorker({ provider: configuredHumanCopyProvider(), cachePath: join(DATA_DIR, 'work-view', 'human-copy.json'),
         warn: message => logger.warn('WORKER', message) })
       : options.humanCopy;
     this.humanCopy?.pauseWhile(() => this.setupIsActive());
@@ -686,45 +596,12 @@ export class WorkViewRoutes extends BaseRouteHandler {
     });
     this.setupTelemetry = options.setupTelemetry ?? null;
     this.settingsPath = options.settingsPath ?? USER_SETTINGS_PATH;
-    this.historyImport = options.historyImport ?? null;
-    this.hostedIntent = options.hostedIntent === undefined
-      ? (this.setupScan && ledgerDir && this.appendWorkStateEntry ? new HostedIntent({
-        origin: () => cmemProOrigin(),
-        intentConfigPath: join(dirname(this.settingsPath), 'intent-install.json'),
-        credentials: () => {
-          const settings = SettingsDefaultsManager.loadFromFile(this.settingsPath, true, { readOnly: true });
-          return { token: settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN?.trim() ?? '', userId: settings.CLAUDE_MEM_CLOUD_SYNC_USER_ID?.trim() ?? '' };
-        },
-        ledgerDir,
-        openDatabase: () => new Database(this.databasePath, { readonly: true, create: false }),
-        appendWorkStateEntry: entry => this.appendWorkStateEntry!(entry),
-        homeProject: () => this.homeProject ?? getProjectContext(homedir()).primary,
-        localDeviceId: () => this.getLocalDeviceId(),
-      }) : null)
-      : options.hostedIntent;
-    this.focusShares = options.focusShares === undefined
-      ? new FocusShares({
-        origin: () => cmemProOrigin(),
-        registryPath: join(dirname(this.settingsPath), 'focus-shares.json'),
-        credentials: () => {
-          const settings = SettingsDefaultsManager.loadFromFile(this.settingsPath, true, { readOnly: true });
-          return { token: settings.CLAUDE_MEM_CLOUD_SYNC_TOKEN?.trim() ?? '', userId: settings.CLAUDE_MEM_CLOUD_SYNC_USER_ID?.trim() ?? '' };
-        },
-      })
-      : options.focusShares;
-    // Shared pages keep updating with My Work closed (R17.3): the worker publishes them on its own timer.
-    this.focusSharePublisher = this.focusShares
-      ? new FocusSharePublisher({ shares: this.focusShares, snapshot: () => this.snapshot(0, 'shared-focus'), everyMs: options.focusSharePublishEveryMs })
-      : null;
-    this.focusSharePublisher?.start();
     if (this.autoRefresh) this.setupScan?.setLocalExtractor(async () => {
       const result = await this.autoRefresh!.runNow({ reason: 'setup-scan' });
       if (result === 'ok' || result === 'idle') return true;
       if (result === 'waiting-for-agent' || result === 'failed') return false;
       throw new Error('Another refresh is running. Try again when it finishes.');
     });
-    if (this.hostedIntent) this.setupScan?.setExtractor((prompts, improveProduct) => this.hostedIntent!.run(prompts, improveProduct));
-    this.unsubscribeHistoryImport = this.historyImport?.subscribe(state => this.broadcast('setup-import', state)) ?? null;
     // Hosted extraction is awaited inside the scan, so failures stay in the scan screen's error slot.
     this.unsubscribeSetupScan = this.setupScan?.subscribe(state => {
       this.publish();
@@ -764,9 +641,7 @@ export class WorkViewRoutes extends BaseRouteHandler {
   private setupIsActive(): boolean {
     const statePath = this.setupStatePath ?? setupStatePath();
     const scanPhase = this.setupScan?.state().phase ?? 'idle';
-    // Waiting for the upload answer is not active: a closed tab never answers, and that must not hold local work
-    // paused. The installer's session below still covers a setup in progress; reopening the page rejoins the question.
-    if (!['idle', 'done', 'failed', 'awaiting-consent'].includes(scanPhase)) return true;
+    if (!['idle', 'done', 'failed'].includes(scanPhase)) return true;
     try {
       const state = readSetupState(statePath);
       const active = hasPendingInstallSetup(state) || (state.status !== 'complete' && hasActiveSetupSession(statePath));
@@ -854,31 +729,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
       setupTelemetry.receive(req.body);
       res.status(204).end();
     }));
-    // The owner-goals script already writes through this loopback worker. Its
-    // story update commits shared facts before the compatibility file changes.
-    app.post('/api/work-view/shared-ledger', workViewLoopbackOnly, requireWorkViewOrigin,
-      validateBody(z.object({ file: z.literal('story.json'), value: z.record(z.string(), z.unknown()) }).strict()),
-      this.wrapHandler(this.ownerEdit(async (req, res) => {
-        if (!this.saveSharedLedgerFile) { res.status(503).json({ error: 'Shared work persistence is unavailable.' }); return; }
-        this.saveSharedLedgerFile(req.body.file, req.body.value);
-        res.json({ saved: true });
-      })));
-    // No content or file paths cross this boundary: it only wakes the existing
-    // reconciler after a separate local writer's SQLite transaction.
-    app.post('/api/work-view/shared-ledger/wake', workViewLoopbackOnly, requireWorkViewOrigin,
-      validateBody(z.object({ committed: z.boolean(), rulesChanged: z.boolean() }).strict()),
-      this.wrapHandler((req, res) => {
-        if (!this.wakeSharedLedger) { res.status(503).json({ error: 'Shared work persistence is unavailable.' }); return; }
-        this.wakeSharedLedger(req.body.committed, req.body.rulesChanged);
-        res.status(204).end();
-      }));
-    app.post('/api/work-view/activity', workViewLoopbackOnly, requireWorkViewOrigin,
-      validateBody(z.object({ viewerId: z.string().min(1).max(128), visible: z.boolean(), sequence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }).strict()),
-      this.wrapHandler((req, res) => {
-        if (!this.updateViewerActivity) { res.status(204).end(); return; }
-        if (!this.updateViewerActivity(req.body.viewerId, req.body.visible, req.body.sequence)) { res.status(429).json({ error: 'Too many active viewer leases.' }); return; }
-        res.status(204).end();
-      }));
     app.get('/api/work-view', workViewLoopbackOnly, requireWorkViewDataReadOrigin, this.wrapHandler(async (_req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       const snapshot = await this.snapshot(0, 'http');
@@ -999,12 +849,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
     app.post('/api/work-view/conversations/open-in-app', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(openInAppClickBody), this.wrapHandler(this.openConversationInApp));
     app.post('/api/work-view/conversations/open-in-app/stop', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(openInAppClickBody), this.wrapHandler(this.stopOpeningConversationInApp));
     app.post('/api/work-view/usage', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(usageBody), this.wrapHandler(this.recordUsage));
-    // Shared focus pages: this worker signs the cmem.ai calls, so the sync credential never reaches the page.
-    app.get('/api/work-view/focus/shares', workViewLoopbackOnly, requireWorkViewReadOrigin, this.wrapHandler(this.listFocusShares));
-    app.post('/api/work-view/focus/share', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(focusShareAreaBody), this.wrapHandler(this.publishFocusShare));
-    app.post('/api/work-view/focus/share/stop', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(focusShareAreaBody), this.wrapHandler(this.stopFocusShare));
-    app.get('/api/work-view/focus/share/comments', workViewLoopbackOnly, requireWorkViewReadOrigin, this.wrapHandler(this.focusShareComments));
-    app.post('/api/work-view/focus/share/comments', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(focusShareCommentBody), this.wrapHandler(this.commentOnFocusShare));
     app.get('/api/setup/scan', workViewLoopbackOnly, this.wrapHandler((_req, res) => {
       if (!this.setupScan) { res.status(503).json({ error: 'The prompt scan is unavailable on this worker.' }); return; }
       res.setHeader('Cache-Control', 'no-store');
@@ -1013,26 +857,13 @@ export class WorkViewRoutes extends BaseRouteHandler {
     app.post('/api/setup/scan', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupScanBody), this.wrapHandler((req, res) => {
       if (!this.setupScan) { res.status(503).json({ error: 'The prompt scan is unavailable on this worker.' }); return; }
       res.setHeader('Cache-Control', 'no-store');
-      res.status(202).json(this.setupScan.start(req.body.improveProduct));
+      res.status(202).json(this.setupScan.start());
     }));
     // The page's Continue at 98%: ends the wait for the owner's own AI at once; the refresh keeps running.
     app.post('/api/setup/scan/continue', workViewLoopbackOnly, requireWorkViewOrigin, this.wrapHandler(async (_req, res) => {
       if (!this.setupScan) { res.status(503).json({ error: 'The prompt scan is unavailable on this worker.' }); return; }
       res.setHeader('Cache-Control', 'no-store');
       res.json(await this.setupScan.continueNow());
-    }));
-    app.post('/api/setup/scan/consent', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupScanConsentBody), this.wrapHandler(async (req, res) => {
-      if (!this.setupScan) { res.status(503).json({ error: 'The prompt scan is unavailable on this worker.' }); return; }
-      res.setHeader('Cache-Control', 'no-store');
-      try { res.json(await this.setupScan.confirmUpload(req.body.upload, req.body.agents, req.body.improveProduct)); } catch (error) {
-        res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
-      }
-    }));
-    app.post('/api/setup/scan/preferences', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupScanPreferencesBody), this.wrapHandler((req, res) => {
-      if (!this.setupScan) { res.status(503).json({ error: 'The prompt scan is unavailable on this worker.' }); return; }
-      if (this.setupScan.state().phase === 'uploading') { res.status(409).json({ error: 'The setup upload has already started.' }); return; }
-      res.setHeader('Cache-Control', 'no-store');
-      res.json(this.setupScan.setImproveProduct(req.body.improveProduct));
     }));
     // The funnel hand-off. The page posts the storage choice and the finish; the installer polls the state and
     // reports what it did with the choice. Node's fetch sends no Origin, so the installer passes the same guard.
@@ -1052,54 +883,20 @@ export class WorkViewRoutes extends BaseRouteHandler {
       res.status(202).json(this.setupStateView());
     }));
     app.post('/api/setup/installer', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupInstallerBody), this.wrapHandler(this.saveInstallerStage));
-    app.post('/api/setup/checkout', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupCheckoutBody), this.wrapHandler(this.requestCheckout));
-    // The code shown beside "Waiting for this device to connect…": the setup page's own origin only (redactSetupCheckout).
-    app.get('/api/setup/checkout/device-code', workViewLoopbackOnly, requireSetupPageReadOrigin, this.wrapHandler((_req, res) => {
-      const checkout = readSetupState(this.setupStatePath).checkout;
-      res.setHeader('Cache-Control', 'no-store');
-      if (checkout?.state !== 'waiting' || !checkout.deviceCode) { res.status(404).json({ error: 'No device code is waiting.' }); return; }
-      res.json(checkout.deviceCode);
-    }));
-    app.post('/api/setup/import', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupImportBody), this.wrapHandler(this.startHistoryImport));
-    // Finish Setup's "Stop import": the same guards. It only ends a run; the person's own POST above starts one again.
-    app.post('/api/setup/import/stop', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupImportBody), this.wrapHandler(this.stopHistoryImport));
     app.post('/api/setup/complete', workViewLoopbackOnly, requireWorkViewOrigin, validateBody(setupCompleteBody), this.wrapHandler(this.completeSetup));
   }
 
   private setupStateView(state: SetupStateFile = readSetupState(this.setupStatePath)): SetupStateView {
     const settings = SettingsDefaultsManager.loadFromFile(this.settingsPath, true, { readOnly: true }) as unknown as Record<string, unknown>;
-    const historyImport = this.historyImport?.state() ?? null;
-    const { history, memorySynced } = this.localMemoryFacts();
-    return { ...state, install: redactSetupInstall(state.install), checkout: redactSetupCheckout(state.checkout), alreadyPro: hasProConfiguration(settings), hostedObserver: hasHostedObserver(settings), history, memorySynced, historyImport, backgroundWorkRunning: this.backgroundWorkRunning({ countScanWaitingForUploadAnswer: true, failOnUnreadableRefresh: false }) };
+    return { ...state, install: redactSetupInstall(state.install), alreadyPro: hasProConfiguration(settings), hostedObserver: hasHostedObserver(settings), backgroundWorkRunning: this.backgroundWorkRunning({ countScanWaitingForUploadAnswer: true, failOnUnreadableRefresh: false }) };
   }
 
-  /**
-   * Long work this worker is doing now that a restart would kill (SetupStateView.backgroundWorkRunning): the
-   * extraction run and the history import. GET /api/setup/state reports it, and the installer waits for it before
-   * any restart (browser-setup.ts waitForBackgroundWorkToFinish); the auto-updater counts it as busy
-   * (worker-service.ts runningBackgroundJobNames). Reads refresh.json.
-   *
-   * failOnUnreadableRefresh: what a refresh.json that cannot be read means. The auto-updater throws, so its quiet
-   * check counts the unknown run as busy. The setup state view reads it as no run: a throw there failed every setup
-   * state request, the installer's and My Work's, until the file was replaced. The next scheduled check replaces it.
-   *
-   * countScanWaitingForUploadAnswer: whether a setup scan held at the "upload your prompts?" question
-   * ('awaiting-consent') counts as the extraction run. The installer's view counts it, as it always has. The
-   * auto-updater does not: the held scan runs nothing and waits in memory with no time limit (a closed tab never
-   * answers), and a restart drops it anyway, so counting it would read busy until the worker restarts.
-   * setupIsActive leaves that phase out for the same reason.
-   */
-  backgroundWorkRunning({ countScanWaitingForUploadAnswer, failOnUnreadableRefresh }: { countScanWaitingForUploadAnswer: boolean; failOnUnreadableRefresh: boolean }): NonNullable<SetupStateView['backgroundWorkRunning']> {
+  backgroundWorkRunning({ failOnUnreadableRefresh }: { countScanWaitingForUploadAnswer?: boolean; failOnUnreadableRefresh: boolean }): NonNullable<SetupStateView['backgroundWorkRunning']> {
     const backgroundWorkRunning: NonNullable<SetupStateView['backgroundWorkRunning']> = [];
     const refresh = failOnUnreadableRefresh ? this.autoRefresh?.status() ?? null : this.readableRefreshStatus();
-    // A 'running' record whose process is gone was cut off; only a live run counts.
-    // The setup scan counts too: when it finishes it starts the extraction run.
     const scanPhase = this.setupScan?.state().phase ?? 'idle';
-    const scanning = !['idle', 'done', 'failed'].includes(scanPhase)
-      && (countScanWaitingForUploadAnswer || scanPhase !== 'awaiting-consent');
+    const scanning = !['idle', 'done', 'failed'].includes(scanPhase);
     if (scanning || (refresh?.state === 'running' && processIsAlive(Number((refresh as { pid?: number }).pid)))) backgroundWorkRunning.push('extraction');
-    const importState = this.historyImport?.state().state;
-    if (importState && historyImportRunning(importState)) backgroundWorkRunning.push('history-import');
     return backgroundWorkRunning;
   }
 
@@ -1113,43 +910,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
   cardWordingRequestsRunning(): number {
     return this.humanCopy?.status().generating ?? 0;
   }
-
-  /** This machine's own observations (Finish Setup's import offer) and whether the sync hub has ever acknowledged one of
-   * its memories (Work View's hosted offer, ownMemorySynced), from one read-only open of the database. A missing
-   * database is a new install: nothing to import, nothing synced. */
-  private localMemoryFacts(): { history: { projects: number; sessions: number; observations: number } | null; memorySynced: boolean } {
-    if (!existsSync(this.databasePath)) return { history: { projects: 0, sessions: 0, observations: 0 }, memorySynced: false };
-    const database = new Database(this.databasePath, { readonly: true, create: false });
-    try { return { history: readHistoryCounts(database), memorySynced: ownMemorySynced(database) }; }
-    finally { database.close(); }
-  }
-
-  /** Finish Setup's "Import full history" (On The Go only, after checkout). */
-  private startHistoryImport = (_req: Request, res: Response): void => {
-    if (!this.historyImport) { res.status(503).json({ error: 'Bringing your memory is unavailable on this worker.' }); return; }
-    const state = readSetupState(this.setupStatePath);
-    if (state.choice?.branch !== 'go') { res.status(409).json({ error: 'Bringing your memory to CMEM is part of On The Go.' }); return; }
-    try {
-      const started = this.historyImport.start();
-      res.setHeader('Cache-Control', 'no-store');
-      res.status(202).json(started);
-    } catch (error) {
-      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
-    }
-  };
-
-  /**
-   * Finish Setup's "Stop import" (HistoryImport.stop): the upload ends at once and no request to cmem.ai starts after
-   * this answers. 200 with the stopped run (what was sent, and the batch whose answer never came); 409 with a sentence
-   * when no upload is running. What already reached cmem.ai stays there; nothing is deleted on either side.
-   */
-  private stopHistoryImport = (_req: Request, res: Response): void => {
-    if (!this.historyImport) { res.status(503).json({ error: 'Bringing your memory is unavailable on this worker.' }); return; }
-    const stopped = this.historyImport.stop();
-    if (!stopped) { res.status(409).json({ error: 'No import is running, so there is nothing to stop.' }); return; }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(stopped);
-  };
 
   private saveSetupState(state: SetupStateFile, res: Response): void {
     writeSetupState(state, this.setupStatePath);
@@ -1215,68 +975,29 @@ export class WorkViewRoutes extends BaseRouteHandler {
 
   /** The choice can change until the installer acts on it; after that the installer holds the result. */
   private saveSetupChoice = (req: Request, res: Response): void => {
-    const { branch, memoryBilling, cloudSyncOffer, shareWorkView, openCheckout } = req.body as z.infer<typeof setupChoiceBody>;
-    const offer = setupCloudSyncOffer({ branch, memoryBilling, cloudSyncOffer });
+    const { branch, memoryBilling } = req.body as z.infer<typeof setupChoiceBody>;
     const state = readSetupState(this.setupStatePath);
     if (state.status === 'complete') { res.status(409).json({ error: 'Setup is already complete.', state: this.setupStateView(state) }); return; }
     if (state.install && state.install.status !== 'ready') { res.status(409).json({ error: 'Finish installing your agents before choosing memory storage.' }); return; }
     const applied = state.installer && state.installer.stage !== 'waiting-for-choice' && state.installer.stage !== 'failed';
-    // The first checkout request belongs to the plan saved in this same write. A repeat
-    // or a second browser tab cannot replace that plan while the terminal sets up pairing.
-    const sameChoice = state.choice?.branch === branch && state.choice.memoryBilling === memoryBilling
-      && setupCloudSyncOffer(state.choice) === offer && state.choice.shareWorkView === shareWorkView;
-    const locked = applied || (!!state.checkout && state.installer?.stage !== 'failed');
-    if (locked && !sameChoice) {
+    if (applied) {
+      if (state.choice?.branch === branch && state.choice.memoryBilling === memoryBilling) {
+        res.setHeader('Cache-Control', 'no-store'); res.json(this.setupStateView(state)); return;
+      }
       res.status(409).json({ error: 'The installer already applied the earlier choice.', state: this.setupStateView(state) });
       return;
     }
     const now = new Date().toISOString();
-    // Older installers can have an applied choice with no checkout request yet.
-    let checkout = sameChoice ? state.checkout : null;
-    if (openCheckout && !checkout && !this.setupStateView(state).alreadyPro) {
-      checkout = { state: 'requested', requests: 1, error: null, updatedAt: now };
-    }
-    if (locked && checkout === state.checkout) { res.setHeader('Cache-Control', 'no-store'); res.json(this.setupStateView(state)); return; }
-    const choice = locked ? state.choice : {
-      branch, memoryBilling, chosenAt: now,
-      ...(shareWorkView ? { shareWorkView } : {}),
-      ...(offer ? { cloudSyncOffer: offer } : {}),
-    };
-    this.saveSetupState({ ...state, choice, checkout }, res);
+    this.saveSetupState({ ...state, choice: { branch, memoryBilling, chosenAt: now } }, res);
   };
 
   private saveInstallerStage = (req: Request, res: Response): void => {
-    const { stage, error, checkout, deviceCode, checkoutFailure } = req.body as z.infer<typeof setupInstallerBody>;
+    const { stage, error } = req.body as z.infer<typeof setupInstallerBody>;
     const state = readSetupState(this.setupStatePath);
     const now = new Date().toISOString();
-    // A new installer run starts a fresh hand-off: a choice or checkout left by an earlier, interrupted run is not applied.
     const fresh = stage === 'waiting-for-choice';
     const choice = fresh ? null : state.choice;
-    const checkoutState = fresh ? null : checkout
-      // Each report replaces the code: only a waiting checkout carries one (the body check), so paid and failed clear it.
-      ? { state: checkout, requests: state.checkout?.requests ?? 0, error: checkout === 'failed' ? error ?? null : null, updatedAt: now, ...(deviceCode ? { deviceCode } : {}), ...(checkoutFailure ? { failure: checkoutFailure } : {}) }
-      : state.checkout;
-    this.saveSetupState({ ...state, choice, checkout: checkoutState, installer: { stage, error: checkout ? state.installer?.error ?? null : error ?? null, updatedAt: now } }, res);
-  };
-
-  /** The page's Continue on Checkout: the installer holding the On The Go pairing opens the checkout (again, on a repeat). */
-  private requestCheckout = (_req: Request, res: Response): void => {
-    const state = readSetupState(this.setupStatePath);
-    if (state.checkout?.state === 'paid') { res.setHeader('Cache-Control', 'no-store'); res.json(this.setupStateView(state)); return; }
-    if (state.choice?.branch !== 'go' || state.installer?.stage !== 'go-awaiting-checkout') {
-      res.status(409).json({ error: 'Checkout opens once the terminal has started your CMEM Pro sign-in.', state: this.setupStateView(state) });
-      return;
-    }
-    // Only a live installer reads the request. With its terminal closed, a saved request would wait forever, so record
-    // the stop instead: the page then shows its "Setup stopped." alert, whose Retry setup starts the installer again.
-    // The checkout it held open ends with it: one left here would keep Retry from asking the new installer for another.
-    if (!hasActiveSetupSession(this.setupStatePath)) {
-      const error = 'The setup program is no longer running, so it cannot open Cloud Sync. Retry setup in this page, or run npx claude-mem install --setup browser.';
-      this.saveSetupState({ ...state, checkout: null, installer: { stage: 'failed', error, updatedAt: new Date().toISOString() } }, res);
-      return;
-    }
-    const requests = (state.checkout?.requests ?? 0) + 1;
-    this.saveSetupState({ ...state, checkout: { state: 'requested', requests, error: null, updatedAt: new Date().toISOString() } }, res);
+    this.saveSetupState({ ...state, choice, installer: { stage, error: error ?? null, updatedAt: now } }, res);
   };
 
   private completeSetup = (req: Request, res: Response): void => {
@@ -1285,18 +1006,12 @@ export class WorkViewRoutes extends BaseRouteHandler {
     if (state.status === 'complete') { res.setHeader('Cache-Control', 'no-store'); res.json(this.setupStateView(state)); return; }
     if (state.install && state.install.status !== 'ready') { res.status(409).json({ error: 'Finish installing your agents before completing setup.' }); return; }
     if (!state.choice) { res.status(409).json({ error: 'Choose where to keep your memory before finishing setup.', state: this.setupStateView(state) }); return; }
-    const providerReady = state.choice.branch === 'home'
-      ? state.installer?.stage === 'home-ready'
-      : state.installer?.stage === 'go-kept-existing-pro'
-        || (state.installer?.stage === 'go-awaiting-checkout' && state.checkout?.state === 'paid');
-    if (!providerReady) {
+    if (state.installer?.stage !== 'home-ready') {
       res.status(409).json({ error: 'Finish setting up your memory provider before finishing setup.', state: this.setupStateView(state) });
       return;
     }
     const captureCompletion = this.setupTelemetry?.prepareCompletion(req.body.telemetry);
     this.saveSetupState({ ...state, status: 'complete', tools: tools ?? state.tools, completedAt: new Date().toISOString() }, res);
-    // Synchronous enqueue after the successful write, before the installer can
-    // remove its session marker or restart this worker.
     captureCompletion?.();
   };
 
@@ -1351,15 +1066,12 @@ export class WorkViewRoutes extends BaseRouteHandler {
     // A coalesced bootstrap may have multiple consumers. Enrichment must never
     // mutate the reader's cached or shared raw projection.
     const snapshot = structuredClone(read.agentView);
-    const sharedEnabled = this.getSharedStatus?.().enabled === true;
     for (const request of snapshot.humanRequests) {
       const legacyFingerprint = contentFingerprint(request);
       request.legacyContentFingerprint = legacyFingerprint;
       request.contentFingerprint = request.sharedReviewDescriptor?.complete ? request.sharedReviewDescriptor.fingerprint : legacyFingerprint;
       const shared = request.sharedReview;
-      if (sharedEnabled) {
-        request.review = shared ?? { checked: false, checkedAtEpoch: null, actor: null, available: false, mode: 'shared' };
-      } else {
+      {
         let override = this.reviews.readOverride(request.id, request.contentFingerprint, shared?.hash ?? null);
         let legacy = this.reviews.read(request.id, legacyFingerprint);
         if (request.sourceProductHash && (!legacy.checked || !override)) {
@@ -1386,12 +1098,9 @@ export class WorkViewRoutes extends BaseRouteHandler {
     // Generated wording is display only: it never changes what was reviewed.
     const view = this.humanCopy ? this.humanCopy.observe(snapshot) as WorkViewSnapshot : snapshot;
     const result = { ...view,
-      sharedState: { ...((view.sharedState && typeof view.sharedState === 'object') ? view.sharedState : {}),
-        ...(this.getSharedStatus?.() ?? { enabled: false }) },
-      ...(this.saveSharedLedgerFile ? { sharedPersistenceVersion: 1 } : {}),
       rulesFile: this.rulesFileStatus(snapshot), setup: this.setupView(view), revision: `${snapshot.revision}:${reviewRevision}:${this.humanCopy?.revision ?? 0}` };
     this.lastSnapshotDiagnostic = { purpose, postprocessMs: boundedDurationMs(Number(process.hrtime.bigint() - startedAt) / 1e6) };
-    return this.getSyncStatus ? { ...result, sync: this.getSyncStatus() } : result;
+    return result;
   }
 
   /** refresh.json, or null when its bytes are not JSON, so a view shows no run; the next scheduled check replaces the file. */
@@ -1406,9 +1115,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
    */
   private setupView(snapshot: WorkViewSnapshot) {
     const scan = this.setupScan?.state() ?? null;
-    const hosted = this.hostedIntent?.state();
-    const ranHosted = scan && (scan.uploadedAgents !== null || (scan.done && scan.agents.every(agent => !agent.prompts)));
-    if (ranHosted && hosted && hosted.state !== 'idle') return { scan, work: this.setupWork(), extraction: hosted };
     const refresh = this.readableRefreshStatus();
     const view = snapshot as unknown as { goals?: unknown; story?: { groups?: number; story?: unknown } | null };
     const step = refresh?.state !== 'running' ? null : !view.goals ? 'goals' : !view.story?.groups ? 'work' : 'rules';
@@ -1809,60 +1515,8 @@ export class WorkViewRoutes extends BaseRouteHandler {
     const report = req.body as z.infer<typeof usageBody>;
     const where = { viewer_host: 'local', hostname: this.viewerHostname(req) };
     if (report.event === 'opened') captureEvent('work_view_opened', { view: report.view, ...where });
-    else if (report.event === 'switched') captureEvent('work_view_switched', { view: report.view, previous_view: report.previousView, ...where });
-    else captureEvent('work_view_hosted_plans_viewed', { ...(report.cloudSyncOffer ? { cloud_sync_offer: report.cloudSyncOffer } : {}), ...where });
+    else captureEvent('work_view_switched', { view: report.view, previous_view: report.previousView, ...where });
     res.status(204).end();
-  };
-
-  /** Which areas this install shares, by id, with their links. No credentials and no page content. */
-  private listFocusShares = (_req: Request, res: Response): void => {
-    const shares = this.focusShares;
-    if (!shares) { res.json({ connected: false, shares: {} }); return; }
-    const listed = Object.fromEntries(Object.entries(shares.list()).map(([id, entry]) => [id, {
-      url: entry.url, sharedAt: entry.sharedAt, publishedAt: entry.publishedAt, publishError: this.focusSharePublisher?.errorFor(id) ?? null,
-    }]));
-    res.json({ connected: shares.connected(), shares: listed });
-  };
-
-  private focusShareRefusal(res: Response, error: unknown): void {
-    if (error instanceof FocusShareError) { res.status(error.status).json({ error: error.message }); return; }
-    throw error;
-  }
-
-  /** Shares an area (first call) or publishes its page now. The worker builds the page from its own work view. */
-  private publishFocusShare = async (req: Request, res: Response): Promise<void> => {
-    const { focusAreaId } = req.body as z.infer<typeof focusShareAreaBody>;
-    if (!this.focusSharePublisher) { res.status(503).json({ error: 'Sharing is unavailable on this worker.' }); return; }
-    try {
-      const { entry, sent } = await this.focusSharePublisher.publishArea(focusAreaId);
-      res.json({ url: entry.url, sharedAt: entry.sharedAt, publishedAt: entry.publishedAt, sent });
-    } catch (error) { this.focusShareRefusal(res, error); }
-  };
-
-  private stopFocusShare = async (req: Request, res: Response): Promise<void> => {
-    const { focusAreaId } = req.body as z.infer<typeof focusShareAreaBody>;
-    if (!this.focusSharePublisher) { res.status(503).json({ error: 'Sharing is unavailable on this worker.' }); return; }
-    try {
-      await this.focusSharePublisher.stopArea(focusAreaId);
-      res.json({ stopped: true });
-    } catch (error) { this.focusShareRefusal(res, error); }
-  };
-
-  private focusShareComments = async (req: Request, res: Response): Promise<void> => {
-    const focusAreaId = typeof req.query.focusAreaId === 'string' ? req.query.focusAreaId : '';
-    if (!focusAreaIdField.safeParse(focusAreaId).success) { res.status(400).json({ error: 'focusAreaId is required.' }); return; }
-    if (!this.focusShares) { res.status(503).json({ error: 'Sharing is unavailable on this worker.' }); return; }
-    try {
-      res.json(await this.focusShares.comments(focusAreaId));
-    } catch (error) { this.focusShareRefusal(res, error); }
-  };
-
-  private commentOnFocusShare = async (req: Request, res: Response): Promise<void> => {
-    const { focusAreaId, body } = req.body as z.infer<typeof focusShareCommentBody>;
-    if (!this.focusShares) { res.status(503).json({ error: 'Sharing is unavailable on this worker.' }); return; }
-    try {
-      res.status(201).json({ comment: await this.focusShares.comment(focusAreaId, body) });
-    } catch (error) { this.focusShareRefusal(res, error); }
   };
 
   private markAgentFinished = async (req: Request, res: Response): Promise<void> => {
@@ -1900,23 +1554,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
     const { conversationKey, action, expectedSuggestionHash } = req.body as z.infer<typeof suggestionBody>;
     if (!this.ledgerDir) { res.status(503).json({ error: 'Request suggestions are unavailable on this worker.' }); return; }
     if (!existsSync(this.databasePath)) { res.status(503).json({ error: 'Local work is unavailable. Reconnect before answering a suggestion.' }); return; }
-    if (this.getSharedStatus?.().enabled === true) {
-      if (!this.answerSharedSuggestion || !this.prepareSharedOwnerAction) { res.status(503).json({ error: 'Shared suggestions are unavailable on this worker.' }); return; }
-      if (!Object.hasOwn(req.body, 'expectedSuggestionHash')) { res.status(409).json({ error: 'Reload this suggestion before answering it.' }); return; }
-      let pendingLocalMaterialization = false;
-      try {
-        await this.prepareSharedOwnerAction();
-        const outcome = this.answerSharedSuggestion(conversationKey, action, expectedSuggestionHash ?? null);
-        if (!outcome) { res.status(409).json({ error: 'This suggestion changed. Read its latest state before answering it.', snapshot: await this.snapshot() }); return; }
-        pendingLocalMaterialization = (outcome as { materialization?: string }).materialization === 'pending';
-      } catch (error) {
-        if (!/changed since read|conflict|SQLITE_BUSY/i.test(String(error))) throw error;
-        res.status(409).json({ error: 'This suggestion changed or has a concurrent decision. Read its latest state before answering it.', snapshot: await this.snapshot() }); return;
-      }
-      const updated = { ...await this.snapshot(), save: { scope: 'shared', state: 'queued',
-        ...(pendingLocalMaterialization ? { localMaterialization: 'pending' } : {}) } };
-      res.setHeader('Cache-Control', 'no-store'); res.json(updated); this.publish(updated); return;
-    }
     const database = new Database(this.databasePath, { readonly: true, create: false });
     let outcome: ReturnType<typeof decideSuggestion>;
     try { outcome = decideSuggestion({ dir: this.ledgerDir, database, conversationKey, action, now: Date.now() }); }
@@ -2052,44 +1689,19 @@ export class WorkViewRoutes extends BaseRouteHandler {
 
   private review = async (req: Request, res: Response): Promise<void> => {
     const { requestId, expectedFingerprint, expectedReviewHash, checked } = req.body as z.infer<typeof reviewBody>;
-    const sharedEnabled = this.getSharedStatus?.().enabled === true;
-    if (sharedEnabled) {
-      try { await this.prepareSharedOwnerAction?.(); }
-      catch (error) {
-        if (!/changed since read|conflict|SQLITE_BUSY/i.test(String(error))) throw error;
-        res.status(409).json({ error: 'The shared state has a conflicting change. Reload before reviewing.', snapshot: await this.snapshot() }); return;
-      }
-    }
     const snapshot = await this.snapshot();
     if (!snapshot.source.connected) { res.status(503).json({ error: 'Local work is unavailable. Reconnect before reviewing.' }); return; }
     const request = snapshot.humanRequests.find(item => item.id === requestId);
     if (!request) { this.notFound(res, 'Request is outside the loaded work.'); return; }
-    if (request.review?.available === false) { res.status(503).json({ error: sharedEnabled ? 'Complete shared review evidence is unavailable. Reload after syncing.' : 'Local review storage is unavailable. Your source work is unchanged.' }); return; }
+    if (request.review?.available === false) { res.status(503).json({ error: 'Local review storage is unavailable. Your source work is unchanged.' }); return; }
     if (request.contentFingerprint !== expectedFingerprint) {
       res.status(409).json({ error: 'This work changed. Read the latest result before checking it.', snapshot });
       return;
     }
     if (checked && !isReportedReadyForCheck(request)) { res.status(409).json({ error: 'This request has not been reported complete.', snapshot }); return; }
-    let save: { scope: 'local' | 'shared'; state: 'saved' | 'queued' | 'unchanged' };
-    if (sharedEnabled) {
-      if (!this.saveSharedReview || !request.sharedReviewDescriptor?.complete) { res.status(503).json({ error: 'Shared review persistence is unavailable.' }); return; }
-      if (!Object.hasOwn(req.body, 'expectedReviewHash') || expectedReviewHash !== request.sharedReview?.hash) {
-        res.status(409).json({ error: 'This review changed. Reload before saving a decision.', snapshot }); return;
-      }
-      try {
-        const result = this.saveSharedReview({ descriptor: request.sharedReviewDescriptor, checked, expectedHash: expectedReviewHash ?? null });
-        save = { scope: 'shared', state: result.changed ? 'queued' : 'unchanged' };
-      } catch (error) {
-        if (!/changed since read|conflict|SQLITE_BUSY/i.test(String(error))) throw error;
-        res.status(409).json({ error: 'This review changed or has a concurrent decision. Reload before saving.', snapshot: await this.snapshot() }); return;
-      }
-    } else {
-      this.reviews.setOverride(requestId, expectedFingerprint, checked, request.sharedReview?.hash ?? null);
-      // Keep the exact legacy sidecar behavior for older readers without ever
-      // exporting their acknowledgements to shared state.
-      this.reviews.set(requestId, request.legacyContentFingerprint ?? expectedFingerprint, checked);
-      save = { scope: 'local', state: 'saved' };
-    }
+    this.reviews.setOverride(requestId, expectedFingerprint, checked, request.sharedReview?.hash ?? null);
+    this.reviews.set(requestId, request.legacyContentFingerprint ?? expectedFingerprint, checked);
+    const save = { scope: 'local' as const, state: 'saved' as const };
     logger.debug('HTTP', 'Work review updated', { checked, scope: save.scope });
     const updated = { ...await this.snapshot(), save };
     res.setHeader('Cache-Control', 'no-store');
@@ -2134,7 +1746,7 @@ export class WorkViewRoutes extends BaseRouteHandler {
     this.send(res, overview ? 'work-view-overview' : 'work-view', overview ? workViewOverview(initial) : initial);
     const scan: SetupScanState | undefined = this.setupScan?.state();
     if (scan && scan.phase !== 'idle') this.send(res, 'setup-scan', scan);
-    // A reconnecting setup page may have missed checkout being paid or an import finishing: send where setup stands.
+    // A reconnecting setup page may have missed setup progress: send where setup stands.
     // A setup state that cannot be read is logged and leaves the work feed running.
     try {
       const setupState = readSetupState(this.setupStatePath);
@@ -2154,13 +1766,13 @@ export class WorkViewRoutes extends BaseRouteHandler {
       // again: a heartbeat must never call a source connected on an old read.
       const maxSourceAgeMs = this.pollIntervalMs * 2;
       if (cached && Date.now() - cached.at <= maxSourceAgeMs) {
-        const payload = { at: new Date().toISOString(), source: cached.source, ...(this.getSyncStatus ? { sync: this.getSyncStatus() } : {}) };
+        const payload = { at: new Date().toISOString(), source: cached.source };
         for (const client of this.clients) this.send(client, 'heartbeat', payload);
         return;
       }
       void this.backgroundSnapshot().then(snapshot => {
         this.lastSnapshotSource = { source: snapshot.source, at: Date.now() };
-        const payload = { at: new Date().toISOString(), source: snapshot.source, ...(this.getSyncStatus ? { sync: this.getSyncStatus() } : {}) };
+        const payload = { at: new Date().toISOString(), source: snapshot.source };
         for (const client of this.clients) this.send(client, 'heartbeat', payload);
       }).catch(error => logger.warn('HTTP', 'Could not read work view for heartbeat', { error: error instanceof Error ? error.message : String(error) }));
     }, this.heartbeatIntervalMs);
@@ -2233,10 +1845,6 @@ export class WorkViewRoutes extends BaseRouteHandler {
 
   getClientCount(): number { return this.clients.size; }
 
-  publishSyncStatus(sync: ViewerSyncStatus): void {
-    this.broadcast('sync_status', { sync });
-  }
-
   publishReviewStackChanged(): void {
     // The shared event stream carries no cards, IDs or decisions. Readers use the guarded private route.
     this.broadcast('review-stack-changed', {});
@@ -2258,10 +1866,8 @@ export class WorkViewRoutes extends BaseRouteHandler {
     // Stops every turn and open started from My Work, and refuses new ones (ConversationContinuationRunner.close).
     this.conversationContinuationRunner?.close();
     this.unsubscribeSetupScan?.();
-    this.unsubscribeHistoryImport?.();
     this.stopRulesSync();
     this.stopTimers();
-    this.focusSharePublisher?.close();
     for (const client of this.clients) client.end();
     this.clients.clear();
     this.overviewClients.clear();

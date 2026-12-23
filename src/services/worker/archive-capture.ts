@@ -5,7 +5,6 @@ import { isToolSkipped } from '../../shared/is-tool-skipped.js';
 import { isSessionMemoryFileCall } from '../../shared/session-memory-file.js';
 import { isShellCommandSkipped } from '../../shared/shell-command-skip.js';
 import { isRecursiveMemoryTool, isExplicitMemoryWrite } from '../../shared/memory-retrieval-tools.js';
-import { teamBrainConnection } from '../../shared/teambrain.js';
 import type { SettingsDefaults } from '../../shared/SettingsDefaultsManager.js';
 import { logger } from '../../utils/logger.js';
 import { stripMemoryTags } from '../../utils/tag-stripping.js';
@@ -44,12 +43,6 @@ function allowedCall(db: Database, settings: SettingsDefaults, address: Address,
   // The text check also covers shell commands that name an absolute session-memory path.
   if (isShellCommandSkipped(toolName, args, settings) || isSessionMemoryFileCall(toolName, args)
     || /[/\\]session-memory[/\\]/.test(event.text)) return false;
-  // Shared folders can exclude apps. Require the receipt that passed the
-  // normal TeamBrain and media gates, without another network call.
-  if (teamBrainConnection(settings)) {
-    return !!db.query(`SELECT 1 FROM tool_uses WHERE session_db_id=? AND prompt_number=?
-      AND tool_use_id=? AND tool_name=?`).get(address.sessionDbId, address.promptNumber, toolUseId, toolName);
-  }
   return true;
 }
 

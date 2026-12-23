@@ -502,7 +502,7 @@ describe('linkage and durable results', () => {
     expect(rows('SELECT result_state FROM media_events')).toEqual([{ result_state: 'skipped' }]);
   });
 
-  it('merging into an already-synced native row keeps old refs and emits a higher revision', async () => {
+  it('merging into an existing native row keeps old refs and updates the manifest', async () => {
     await ingest('toolu_merge', redPng);
     const message = pending(queued[0]);
     const oldRef = { id: '99999999-9999-4999-8999-999999999999', label: 'event1_image1', inspection: 'inspected' };
@@ -519,14 +519,13 @@ describe('linkage and durable results', () => {
 
     expect(count('SELECT COUNT(*) n FROM observations')).toBe(1);
     const row = rows('SELECT metadata, CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', existing)[0];
-    expect(row.rev).toBe('8');
-    expect(row.synced_at).toBeNull();
+    expect(row.rev).toBe('7');
+    expect(row.synced_at).toBe(123);
     const metadata = JSON.parse(row.metadata);
     expect(metadata.other_namespace).toEqual({ keep: true });
     expect(metadata.cmem_media_v1.attachments).toEqual([oldRef, { id: message.mediaRefs![0].id, label: 'event1_image1', inspection: 'inspected' }]);
-    expect(cloudNotifies).toBeGreaterThan(0);
 
-    // A re-link that changes nothing changes no revision.
+    // A re-link that changes nothing changes no metadata.
     queued.length = 0;
     await ingest('toolu_merge_again', redPng);
     db.prepare(`UPDATE observations SET synced_at=456 WHERE id=?`).run(existing);
@@ -534,14 +533,14 @@ describe('linkage and durable results', () => {
     expect(replayRef.id).not.toBe(message.mediaRefs![0].id);
     chatReplies.push(reply('<observation><type>discovery</type><title>Viewport</title></observation>'));
     await runTurn(pending(queued[0]), directConfig());
-    expect(rows('SELECT CAST(sync_rev AS TEXT) AS rev FROM observations WHERE id=?', existing)[0].rev).toBe('9');
+    expect(rows('SELECT CAST(sync_rev AS TEXT) AS rev FROM observations WHERE id=?', existing)[0].rev).toBe('7');
     const unchangedBefore = rows('SELECT metadata FROM observations WHERE id=?', existing)[0].metadata;
     db.prepare(`UPDATE observations SET synced_at=789 WHERE id=?`).run(existing);
     // Same event again (explicit replay of an identical link set) through the writer.
     const { writeObservationMediaLinks } = await import('../../src/services/media/linkage.js');
     const relink = db.transaction(() => writeObservationMediaLinks(db, [{ observationId: existing, insertedThisTurn: false, refs: [{ ...replayRef, inspection: 'inspected', eventKey: queued[0].mediaEventKey }] }]))();
     expect(relink.changedNativeRows).toEqual([]);
-    expect(rows('SELECT metadata, CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', existing)[0]).toEqual({ metadata: unchangedBefore, rev: '9', synced_at: 789 });
+    expect(rows('SELECT metadata, CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', existing)[0]).toEqual({ metadata: unchangedBefore, rev: '7', synced_at: 789 });
   });
 
   it('never mutates a replica row: its refs stay event-level', async () => {
@@ -1013,7 +1012,6 @@ describe('capture-only linkage', () => {
     expect(rows('SELECT result_state FROM media_events')).toEqual([{ result_state: 'stored' }]);
     // A freshly inserted row keeps its first revision; sync is still notified.
     expect(rows('SELECT CAST(sync_rev AS TEXT) AS rev FROM observations')[0].rev).toBe('1');
-    expect(cloudNotifies).toBeGreaterThan(0);
 
     const broadcast = events.filter(event => event.type === 'new_observation').map(event => JSON.parse(JSON.stringify(event.observation)));
     expect(broadcast.map(row => row.media)).toEqual([manifest]);
@@ -1077,7 +1075,7 @@ describe('capture-only linkage', () => {
     expect(rows('SELECT result_state FROM media_events')).toEqual([{ result_state: 'stored' }]);
   });
 
-  it('merging into an already-synced native row appends the uninspected ref and emits a higher revision', async () => {
+  it('merging into an existing native row appends the uninspected ref and updates the manifest', async () => {
     await readOfPng('toolu_capture_merge', redPng);
     const message = pending(queued[0]);
     const oldRef = { id: '99999999-9999-4999-8999-999999999999', label: 'event1_image1', inspection: 'inspected' };
@@ -1091,7 +1089,7 @@ describe('capture-only linkage', () => {
     chatReplies.push(reply('<observation><type>discovery</type><title>Screenshot read</title></observation>'));
     await runTurn(message, directConfig());
     const row = rows('SELECT CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', existing)[0];
-    expect(row).toEqual({ rev: '8', synced_at: null });
+    expect(row).toEqual({ rev: '7', synced_at: 123 });
     expect(manifestOf(existing).attachments).toEqual([oldRef, { id: message.mediaRefs![0].id, label: 'event1_image1', inspection: 'uninspected' }]);
   });
 });
@@ -1160,8 +1158,7 @@ describe('capture-only linkage, a turn that stored no observation', () => {
     // Only the most recent observation gets the images.
     expect(rows('SELECT metadata, CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', earlier)[0]).toEqual({ metadata: null, rev: '4', synced_at: 123 });
     // An earlier turn stored the row, so its manifest change is a new revision.
-    expect(rows('SELECT CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', latest)[0]).toEqual({ rev: '5', synced_at: null });
-    expect(cloudNotifies).toBeGreaterThan(0);
+    expect(rows('SELECT CAST(sync_rev AS TEXT) AS rev, synced_at FROM observations WHERE id=?', latest)[0]).toEqual({ rev: '4', synced_at: 123 });
     expect(rows('SELECT result_state, carry_prompt_number FROM media_events WHERE event_key=?', imageMessage.mediaEventKey)).toEqual([{ result_state: 'skipped', carry_prompt_number: null }]);
   });
 

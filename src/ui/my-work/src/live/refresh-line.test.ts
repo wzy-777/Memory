@@ -22,7 +22,6 @@ test('the refresh line reads each worker run state as one of its four states', (
 
 test('only the page this computer’s worker serves can start a refresh', () => {
   assert.equal(pageStartsRefresh('local'), true)
-  assert.equal(pageStartsRefresh('cloud'), false, 'the refresh route answers loopback only')
   assert.equal(pageStartsRefresh('sample'), false, 'the sample has its own pretend button')
   assert.equal(pageStartsRefresh(null), false)
 })

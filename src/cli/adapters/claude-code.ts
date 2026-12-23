@@ -9,8 +9,8 @@ const pickAgentField = (v: unknown): string | undefined =>
   typeof v === 'string' && v.length > 0 && v.length <= MAX_AGENT_FIELD_LEN ? v : undefined;
 const pickStringField = (v: unknown): string | undefined =>
   typeof v === 'string' ? v : undefined;
-// Snake-case wins when it is a non-empty string. Grok Build sends camelCase
-// (sessionId, toolName, toolResult, lastAssistantMessage) on the same payload.
+// Snake-case wins when it is a non-empty string; camelCase aliases cover hosts
+// that send the same payload in camelCase.
 const firstFilledString = (...values: unknown[]): string | undefined => {
   for (const value of values) {
     if (typeof value === 'string' && value !== '') return value;
@@ -23,19 +23,6 @@ const firstDefined = (...values: unknown[]): unknown => {
   }
   return undefined;
 };
-/** Grok Build's read tool. Only its input is given a `file_path`; Claude Code's Grep, Glob and LS carry a
- * directory in `path`, and copying that would make every search look like a file read. */
-const GROK_BUILD_READ_TOOL = 'read_file';
-const withGrokReadPath = (toolName: string | undefined, toolInput: unknown): unknown => {
-  if (toolName !== GROK_BUILD_READ_TOOL) return toolInput;
-  if (!toolInput || typeof toolInput !== 'object' || Array.isArray(toolInput)) return toolInput;
-  const record = toolInput as Record<string, unknown>;
-  if (typeof record.file_path === 'string' && record.file_path !== '') return toolInput;
-  const target = record.target_file ?? record.filePath ?? record.path;
-  if (typeof target !== 'string' || target === '') return toolInput;
-  return { ...record, file_path: target };
-};
-
 /**
  * A failed tool call arrives on PostToolUseFailure, which carries `error` and
  * `is_interrupt` where PostToolUse carries `tool_response`. Recording them as
@@ -77,12 +64,12 @@ export const claudeCodeAdapter: PlatformAdapter = {
     }
     const source = r.source;
     const toolName = firstFilledString(r.tool_name, r.toolName);
-    // Claude Code names its session in `session_id`; Grok Build sends the
-    // camelCase `sessionId` on the same adapter. With none of them there is no
-    // session to record: the worker's ingest schema declares `contentSessionId`
-    // as `z.string().min(1)`, so the event would be refused with a 400. It
-    // becomes a logged skip here instead, the same way the other adapters
-    // already reject a missing session id.
+    // Claude Code names its session in `session_id`; camelCase aliases may also
+    // arrive on the same adapter. With none of them there is no session to
+    // record: the worker's ingest schema declares `contentSessionId` as
+    // `z.string().min(1)`, so the event would be refused with a 400. It becomes
+    // a logged skip here instead, the same way the other adapters already
+    // reject a missing session id.
     const sessionId = firstFilledString(r.session_id, r.id, r.sessionId);
     if (!sessionId) {
       throw new AdapterRejectedInput('missing_session_id');
@@ -97,7 +84,7 @@ export const claudeCodeAdapter: PlatformAdapter = {
       prompt: firstFilledString(r.prompt, r.userPrompt),
       submittedPrompt: normalizeSubmittedPrompt(r),
       toolName,
-      toolInput: withGrokReadPath(toolName, firstDefined(r.tool_input, r.toolInput)),
+      toolInput: firstDefined(r.tool_input, r.toolInput),
       toolResponse: withPersistedOutputTail(firstDefined(r.tool_response, r.toolResponse, r.toolResult)) ?? failedToolResponse(r),
       toolUseId: firstFilledString(r.tool_use_id, r.toolUseId),
       transcriptPath: firstFilledString(r.transcript_path, r.transcriptPath),
@@ -106,15 +93,13 @@ export const claudeCodeAdapter: PlatformAdapter = {
       // summarize handler can skip reading the transcript (#5445). An empty
       // string (a session ending mid-tool-call) is no message: leave it
       // undefined so the handler falls back to the transcript, same as codex.
-      // Grok Build sends lastAssistantMessage and writes no Claude transcript.
       lastAssistantMessage: firstFilledString(r.last_assistant_message, r.lastAssistantMessage),
       // stop_hook_active is deliberately not mapped. Claude Code sets it once a
       // Stop hook has blocked the stop and Claude kept working. claude-mem's
       // Stop hook never blocks (it always exits 0 with continue: true), so the
       // flag can only come from another plugin and never marks a loop
       // claude-mem must break. Honoring it (#3168) dropped the summary and the
-      // advisor capture for every turn after such a hook fired. Grok Build's
-      // camelCase stopHookActive is ignored for the same reason.
+      // advisor capture for every turn after such a hook fired.
       reason: pickStringField(r.reason),
       agentId: pickAgentField(r.agent_id) ?? pickAgentField(r.agentId),
       agentType: pickAgentField(r.agent_type) ?? pickAgentField(r.agentType) ?? pickAgentField(r.subagentType),

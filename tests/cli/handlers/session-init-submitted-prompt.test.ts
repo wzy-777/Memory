@@ -177,12 +177,6 @@ describe('session-init dynamic rules compatibility', () => {
     expect(result.hookSpecificOutput?.additionalContext).toBe('Semantic context');
   });
 
-  it('asks for none where Windsurf could not show them', async () => {
-    install(() => ({ dynamicRules: 1 }), { semanticEnabled: false });
-    await sessionInitHandler.execute({ ...turn, platform: 'windsurf' });
-    expect(calls.map(call => call.path)).toEqual([init]);
-  });
-
   it('puts advertised rules above semantic context and reserves the room it takes', async () => {
     install(() => ({ nativePromptId: 1, dynamicRules: 1 }));
     const result = await sessionInitHandler.execute(turn);

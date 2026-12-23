@@ -17,8 +17,6 @@
  *   output, thoughts, tool).
  * - OpenCode: assistant messages carry `tokens` {input, output, reasoning,
  *   cache: {read, write}}.
- * - Antigravity CLI: its history file holds only typed prompts, and its
- *   conversations are binary protobuf records; no readable token counts.
  *
  * The persona needs a complete window (DATA-CONTRACT.md, revision 09): the
  * person's agent history starts at or before the window start, and no agent
@@ -60,7 +58,7 @@ export interface AgentTokenUsage {
   id: PromptAgentId;
   label: string;
   detected: boolean;
-  /** False when the agent's transcripts carry no token counts (Antigravity CLI). */
+  /** False when the agent's transcripts carry no token counts. */
   recordsTokens: boolean;
   /** Tokens used inside the window. */
   tokens: number;

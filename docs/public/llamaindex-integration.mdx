@@ -126,7 +126,6 @@ With Bun and Node.js available, run:
 
 ```bash
 (
-  unset CLAUDE_MEM_CLOUD_SYNC_TOKEN CLAUDE_MEM_CLOUD_SYNC_USER_ID CLAUDE_MEM_CLOUD_SYNC_HUB_URL
   export CLAUDE_MEM_MEDIA_CAPTURE_ENABLED=false
   python examples/llamaindex/test_workflow.py
 )
@@ -135,7 +134,7 @@ With Bun and Node.js available, run:
 This verification uses fresh worker settings and a restricted child-process
 environment. It imports the shipped `WorkerService` and calls `start()` directly,
 so the CLI startup path does not run host hook-configuration repairs. The
-subshell also clears inherited cloud-sync credentials; it does not change your
+subshell also clears inherited credentials; it does not change your
 normal worker's settings or saved memory.
 
 The tests start the shipped worker in a fresh temporary SQLite data directory,
@@ -164,8 +163,8 @@ native integration checks pass.
 
 The project, query, selected ID, handoff, and provenance metadata go through the
 existing local memory contract. Recalled text comes back to the Python application.
-This script does not send it to a model or LlamaCloud. Existing worker cloud sync
-and export settings still apply to saved notes. If your application later forwards
+This script does not send it to a model or LlamaCloud. Existing worker export
+settings still apply to saved notes. If your application later forwards
 notes to a model or enables tracing, review that application's data destinations.
 
 Use your own trusted local worker. Project filters separate results within it;

@@ -1,6 +1,6 @@
 // The one boundary between the screens and where work comes from (plan: "The adapter decision").
 // Screens consume a WorkModel and never see API shapes. Implementations: sampleSource (fixtures) and
-// localSource (the worker at localhost:37777); cloudSource (cmem.ai) comes later.
+// localSource (the worker at localhost:37777) and sampleSource (fixtures).
 import type { Agent, CurrentPeriod, Device, FocusArea, FocusAsk, FocusChange, PastPeriod, Request, SkillRun } from '../data.ts'
 import type { OwnerRule, RuleChange, RulesFile, RulesLearning, RuleScope } from '../data-rules.ts'
 import type { ConnectionStatus } from './connection-status.ts'
@@ -10,7 +10,7 @@ import type {
   ContinuablePlatform, ConversationContinuation, ConversationContinuationNotice, ConversationContinuationTarget, ConversationOpenedInApp, ConversationSend,
 } from '../../../../shared/conversation-continuation.ts'
 
-export type SourceKind = 'sample' | 'local' | 'cloud'
+export type SourceKind = 'sample' | 'local'
 
 /** A request the mapper could not read consistently. It renders as its own card instead of breaking the page. */
 export interface RequestReadError { requestId: string; title: string | null; reason: string; evidenceHref: string | null }
@@ -21,7 +21,6 @@ export interface WorkModel {
   requestReadErrors: RequestReadError[]
   agents: Agent[]
   devices: Device[]
-  /** Who asked, for the Team board. Solo mode: only you. */
   people: string[]
   unlinkedWorkCount: number
   /**
@@ -54,7 +53,6 @@ export interface WorkModel {
   refresh: AutoRefresh | null
   /** The backend's own health. `connected: false` means it answered but could not read saved work. */
   sourceHealth: { connected: boolean; error: string | null }
-  sharedState?: import('./work-view-api-types.ts').WorkViewSharedState
   /** The live feed's health (getConnectionStatus). Only SSE messages renew "live"; an HTTP read never does. */
   connection: ConnectionStatus
 }
@@ -133,7 +131,7 @@ export interface WorkDataSource {
   refreshWork(): Promise<{ state: string }>
 
   // Continuing a conversation from My Work. Only the page this computer's worker serves has these: the sample source
-  // and a cloud-served page cannot run a CLI on this computer, so they leave them out. Each call rejects with one plain
+  // cannot run a CLI on this computer, so it leaves them out. Each call rejects with one plain
   // sentence the row can show as it is.
   /** Whether the conversation can be continued from here and where its turn would run, and what was sent to it from here. */
   loadConversationContinuation?(platform: ContinuablePlatform, conversationSessionId: string): Promise<ConversationContinuationRead>

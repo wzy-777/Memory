@@ -108,7 +108,6 @@ browserTest('the built phone and desktop reviewer reads private thumbnails and k
   new ReviewStackRoutes(store.db, 'review-browser-test', () => {}).setupRoutes(app);
   app.get('/api/work-view/overview', (_req, res) => res.json(overview));
   app.get('/api/work-view/session', (_req, res) => res.json({ ok: true }));
-  app.get('/api/cloud-sync/renewal-status', (_req, res) => res.json({ trialEndsAt: null, onboarding: null }));
   app.use('/api', (_req, res) => res.sendStatus(404));
   app.use('/work-view', express.static(bundle));
   const html = await Bun.file(join(bundle, 'index.html')).text();
@@ -234,7 +233,6 @@ browserTest('a new winning image for the same card clears the losing preview and
   app.get('/api/work-view/overview', (_req, res) => res.json(overview));
   app.get('/api/work-view/session', (_req, res) => res.json({ ok:true }));
   app.get('/api/work-view/events', (_req, res) => { res.type('text/event-stream'); res.write(': connected\n\n'); });
-  app.get('/api/cloud-sync/renewal-status', (_req, res) => res.json({ trialEndsAt:null, onboarding:null }));
   app.use('/api', (_req, res) => res.sendStatus(404));
   app.use('/work-view', express.static(bundle));
   const html = (await Bun.file(join(bundle, 'index.html')).text()).replace('<head>', '<head><meta name="cmem-work-owner" content="fixture-owner">');
@@ -285,7 +283,6 @@ browserTest('Back to Review Stack lands where the person left it scrolled, once 
   app.get('/api/work-view/overview', (_req, res) => res.json(overview));
   app.get('/api/work-view/session', (_req, res) => res.json({ ok:true }));
   app.get('/api/work-view/events', (_req, res) => { res.type('text/event-stream'); res.write(': connected\n\n'); });
-  app.get('/api/cloud-sync/renewal-status', (_req, res) => res.json({ trialEndsAt:null, onboarding:null }));
   app.use('/api', (_req, res) => res.sendStatus(404));
   app.use('/work-view', express.static(bundle));
   const html = (await Bun.file(join(bundle, 'index.html')).text()).replace('<head>', '<head><meta name="cmem-work-owner" content="fixture-owner">');
@@ -340,7 +337,6 @@ browserTest('past decisions and withdrawn links retain personal history only whi
   new ReviewStackRoutes(store.db, owner, () => {}, async () => source).setupRoutes(app);
   app.get('/api/work-view/overview', (_req, res) => res.json(overview));
   app.get('/api/work-view/session', (_req, res) => res.json({ ok:true }));
-  app.get('/api/cloud-sync/renewal-status', (_req, res) => res.json({ trialEndsAt:null, onboarding:null }));
   app.get('/api/work-view/events', (_req, res) => { res.type('text/event-stream'); res.write(': connected\n\n'); });
   app.use('/api', (_req, res) => res.sendStatus(404));
   app.use('/work-view', express.static(bundle));

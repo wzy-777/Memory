@@ -61,7 +61,7 @@ read:
 
 Aider loads every `read:` file read-only into the session (cached, and
 re-read when it changes). The memory file itself is refreshed from the
-worker — `GET /api/context/inject`, the same endpoint Cursor's context
+worker — `GET /api/context/inject`, the same endpoint other hosts' context
 refresh uses — so the decisions other agents saved for this project show
 up in Aider. The file lives under `.claude-mem/` in the project, next to
 nothing you own: it never collides with your files, and it stays local

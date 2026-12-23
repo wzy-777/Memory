@@ -321,7 +321,7 @@ export function buildCmemActivationSettings(
 
 /**
  * Make the Anthropic Max choice genuinely local, including on a reinstall
- * after CMEM Pro. Cloud credentials and staged CMEM material are removed. An
+ * after CMEM Pro. Hosted credentials and staged CMEM material are removed. An
  * active CMEM gateway key is removed too, while unrelated personal OpenRouter
  * credentials are left untouched for a future explicit provider switch.
  */

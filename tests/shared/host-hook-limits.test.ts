@@ -3,12 +3,10 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { HOOK_TIMEOUTS, hookProcessOverheadMs } from '../../src/shared/hook-constants.js';
 import {
-  ANTIGRAVITY_HOOK_TIMEOUT_MS,
   GEMINI_HOOK_TIMEOUT_MS,
   SESSION_START_HOOK_LIMIT_MS,
   serverSessionStartBudgetMs,
 } from '../../src/shared/host-hook-limits.js';
-import { buildAntigravityHooksConfig } from '../../src/services/integrations/AntigravityCliHooksInstaller.js';
 import { buildGeminiHooks } from '../../src/services/integrations/GeminiHooksInstaller.js';
 
 const REPO_ROOT = join(import.meta.dir, '..', '..');
@@ -44,17 +42,6 @@ describe('SESSION_START_HOOK_LIMIT_MS', () => {
       .toBe(SESSION_START_HOOK_LIMIT_MS['claude-code'] / 1000);
     expect(registeredSessionStartTimeoutSeconds('plugin/hooks/codex-hooks.json', 'hook codex context') ?? NaN)
       .toBe(SESSION_START_HOOK_LIMIT_MS.codex / 1000);
-  });
-
-  it('uses the per-hook timeout the Antigravity installer writes for both of its host ids', () => {
-    expect(SESSION_START_HOOK_LIMIT_MS['antigravity-cli']).toBe(ANTIGRAVITY_HOOK_TIMEOUT_MS);
-    expect(SESSION_START_HOOK_LIMIT_MS.antigravity).toBe(ANTIGRAVITY_HOOK_TIMEOUT_MS);
-
-    // agy reads `timeout` in seconds (#4196); the SessionStart hook runs `context` (#4911).
-    const agyHooks = buildAntigravityHooksConfig('/usr/local/bin/bun', '/opt/plugin/scripts/worker-service.cjs') as Record<string, any>;
-    const contextHook = agyHooks['claude-mem'].SessionStart[0];
-    expect(contextHook.command).toEndWith('hook antigravity-cli context');
-    expect(contextHook.timeout).toBe(ANTIGRAVITY_HOOK_TIMEOUT_MS / 1000);
   });
 
   it('uses the per-hook timeout the Gemini CLI installer writes', () => {
@@ -97,7 +84,7 @@ describe('serverSessionStartBudgetMs', () => {
 
   it('keeps the client default for a host that registers no limit', () => {
     setPlatform('darwin');
-    expect(serverSessionStartBudgetMs('cursor')).toBe(HOOK_TIMEOUTS.API_REQUEST);
+    expect(serverSessionStartBudgetMs('unknown-host')).toBe(HOOK_TIMEOUTS.API_REQUEST);
     expect(serverSessionStartBudgetMs(undefined)).toBe(HOOK_TIMEOUTS.API_REQUEST);
   });
 });

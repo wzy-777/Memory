@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { Req } from '@/spec/req'
 import { isSampleHref, SAMPLE_DEVICES, type AgentTool, type LiveState, type NextStepMissing, type Request, type Run } from '@/data'
-import { agentById, deviceById, useStore, useWorkspace } from '@/store'
+import { agentById, deviceById, useStore } from '@/store'
 import { nextStepShown, UNRECORDED_AGENT } from '@/live/to-work-model'
 import { agentRoleWords, deviceName } from '@/lib/agent-words'
 import { nextStepWords } from '@/live/next-step-words'
@@ -345,13 +345,12 @@ const SAMPLE_RUN_SHOWN_FOR_MS = 2400
  */
 export function RefreshButton({ run, ids }: { run: Run; ids: string[] }) {
   const { t } = useI18n()
-  const { mode } = useWorkspace()
   const [state, setState] = useState(run.state)
   const nextMachine = SAMPLE_DEVICES.find((device) => device.online)!
   const runMachine = SAMPLE_DEVICES.find((device) => device.id === run.deviceId)
   if (!runMachine) throw new Error(`Sample run ${run.label} names no sample device ${run.deviceId}`)
   const start = () => {
-    setState(mode === 'web' ? 'queued' : 'running')
+    setState('running')
     setTimeout(() => setState('idle'), SAMPLE_RUN_SHOWN_FOR_MS)
   }
   return (

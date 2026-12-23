@@ -199,7 +199,7 @@ export interface MarketplaceCopyRead {
   packageVersion: string | null;
   /** plugin/.claude-plugin/plugin.json's version, which the installer reads to tell an update from a fresh install; null when missing or versionless. */
   pluginManifestVersion: string | null;
-  /** Whether plugin/scripts/worker-service.cjs exists: the script the resolver, the installer's worker start, Pi and DSH start (harness-worker.ts). */
+  /** Whether plugin/scripts/worker-service.cjs exists: the script the resolver, the installer's worker start, and DSH start (harness-worker.ts). */
   hasWorkerScript: boolean;
 }
 

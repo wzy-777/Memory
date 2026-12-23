@@ -4,10 +4,8 @@ import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { getWorkerApiRequestTimeoutMs, getWorkerBaseUrl, withWorkerAuth } from '../../shared/worker-utils.js';
 import { WORKER_JSON_BODY_LIMIT_BYTES } from '../../shared/worker-http-limits.js';
-import { CONTENT_BODY_MAX_BYTES, ORIGIN_DEVICE_ID_MAX_BYTES } from '../../shared/cloud-sync-limits.js';
 import { isMemorySaveRefusalReason, type MemorySaveRefusalReason } from '../../shared/memory-save-refusal.js';
 import { LOOKUP_ONLY_ALTERNATIVE_FINGERPRINT_KEY } from '../../shared/memory-save-replay.js';
-import { normalizePlatformSource } from '../../shared/platform-source.js';
 import { isAbsoluteFilesystemPath, normalizeExplicitProject } from '../../utils/project-name.js';
 
 export const IMPORT_PROVIDERS = ['mem0', 'supermemory'] as const;
@@ -140,40 +138,6 @@ function mem0HiddenFrom(expirationDate: unknown): number | null {
 /** The exact POST /api/memory/save body for one note. */
 export function saveRequestBody(note: ImportNote, cwd: string | undefined): string {
   return JSON.stringify({ ...note, cwd });
-}
-/** The longest canonical decimal cloud sync writes: a uint64 (CanonicalContent.ts assertCanonicalDecimal). */
-const LONGEST_SYNC_DECIMAL = '18446744073709551615';
-/**
- * An upper bound on the canonical body cloud sync builds for the observation a note
- * becomes: the observation `toBody` in src/services/sync/CloudSync.ts, wrapped by
- * `buildContentOperation` in src/services/sync/CanonicalContent.ts. The note's own fields
- * are as sent (the worker trims the title and text, which only shortens them, and a worker
- * that knows the lookup-only fingerprint leaves it out). Every value the worker or the sync
- * picks later is at its longest: each decimal a uint64, the content hash `details-` and 64
- * hex digits, the manual session id with its UUID suffix, a timestamp with a six-digit year,
- * and a device id of ORIGIN_DEVICE_ID_MAX_BYTES control characters, 6 bytes each as JSON.
- * Key order changes no length, so JSON.stringify of this measures what the sync's
- * canonicalJson writes. tests/worker/sync/import-sync-body-bound.test.ts builds the real body
- * for a saved note and checks every field of it against this one.
- */
-export function observationSyncBodyBound(note: ImportNote): Row {
-  const platform = normalizePlatformSource(typeof note.metadata.platformSource === 'string' ? note.metadata.platformSource : undefined);
-  const storedProject = isAbsoluteFilesystemPath(note.project) ? normalizeExplicitProject(note.project) : note.project;
-  return {
-    body_schema_version: 1, deleted: false, deleted_at: null, entity_rev: LONGEST_SYNC_DECIMAL,
-    id: `observation:${'0'.repeat(43)}`, kind: 'observation', mutation: null,
-    origin_device_id: '\u0000'.repeat(ORIGIN_DEVICE_ID_MAX_BYTES), origin_local_id: LONGEST_SYNC_DECIMAL,
-    payload: {
-      memory_session_id: `manual-${storedProject}-${platform}-${'0'.repeat(36)}`,
-      project: storedProject, text: null, type: 'discovery', title: note.title, subtitle: 'Manual memory',
-      facts: [], narrative: note.text, concepts: [], files_read: [], files_modified: [],
-      prompt_number: LONGEST_SYNC_DECIMAL, discovery_tokens: LONGEST_SYNC_DECIMAL,
-      content_hash: `details-${'0'.repeat(64)}`, generated_by_model: null, agent_type: null, agent_id: null,
-      metadata: note.metadata, merged_into_project: null, created_at: '+275760-09-13T00:00:00.000Z',
-      created_at_epoch: LONGEST_SYNC_DECIMAL,
-    },
-    payload_schema_version: 2, payload_sha256: '0'.repeat(43),
-  };
 }
 export function validateImportOptions(options: ImportOptions): void {
   if (!IMPORT_PROVIDERS.includes(options.provider)) throw new Error('Choose --from mem0 or supermemory.');
@@ -322,10 +286,6 @@ export function planImport(rows: Row[], options: ImportOptions, now = Date.now()
     // The worker refuses a larger save request (HTTP 413).
     const bytes = Buffer.byteLength(saveRequestBody(note, options.cwd));
     if (bytes > WORKER_JSON_BODY_LIMIT_BYTES) throw new Error(`Source record ${id} needs a ${bytes}-byte save request; the worker accepts at most ${WORKER_JSON_BODY_LIMIT_BYTES} bytes. Split it at the source; no memories were written.`);
-    // Cloud sync refuses a larger record, so the memory would never reach cmem.ai or another
-    // device. 15.19.0's 100,000-character cap happened to keep ASCII text within it.
-    const syncBytes = Buffer.byteLength(JSON.stringify(observationSyncBodyBound(note)));
-    if (syncBytes > CONTENT_BODY_MAX_BYTES) throw new Error(`Source record ${id} is too large to sync: as a synced record it can take up to ${syncBytes} bytes, and cloud sync refuses any record over ${CONTENT_BODY_MAX_BYTES} bytes, so it would never reach cmem.ai or your other devices. Split it at the source; no memories were written.`);
     notes.push(note);
   }
   return { notes, scanned: rows.length, skipped, memoriesWithUnreadableExpirationDate };

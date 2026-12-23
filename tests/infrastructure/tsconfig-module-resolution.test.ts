@@ -8,8 +8,6 @@ const projectRoot = path.resolve(__dirname, '../..');
 
 // TypeScript 7.0 removes the legacy "node" (node10) moduleResolution strategy,
 // and TypeScript 6.x already fails with TS5107 unless ignoreDeprecations is set.
-// openclaw/install.sh builds the plugin with `npx tsc`, so a removed value there
-// breaks every fresh install (issue #3277).
 const REMOVED_MODULE_RESOLUTIONS = ['node', 'node10'];
 
 // Scan every tsconfig in the repo, not only the two the plugin build reads
@@ -55,10 +53,6 @@ function moduleResolutionValues(fileText: string): string[] {
 const KNOWN_TRACKED_TSCONFIGS = [
   'integrations/eve/provider/tsconfig.json',
   'integrations/eve/template/apps/web/tsconfig.json',
-  'openclaw/tsconfig.json',
-  'services/sync-api/tsconfig.json',
-  'services/sync-hub/tsconfig.json',
-  'services/viewer-host/tsconfig.json',
   'src/ui/my-work/tsconfig.app.json',
   'src/ui/my-work/tsconfig.json',
   'src/ui/my-work/tsconfig.node.json',
@@ -85,9 +79,4 @@ describe('tsconfig moduleResolution', () => {
       for (const value of values) expect(REMOVED_MODULE_RESOLUTIONS).not.toContain(value);
     });
   }
-
-  it('openclaw/tsconfig.json declares node types for the plugin build', () => {
-    const config = JSON.parse(readFileSync(path.join(projectRoot, 'openclaw/tsconfig.json'), 'utf-8'));
-    expect(config.compilerOptions?.types).toContain('node');
-  });
 });

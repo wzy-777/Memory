@@ -140,9 +140,6 @@ export function describeSessionDeleteFailure(status: number): string {
   if (status === 409) {
     return 'Not deleted: this session is still running, or holds memories synced from another device (delete those there).';
   }
-  if (status === 503) {
-    return 'Not deleted: cloud sync is unavailable, so the delete could not be recorded for your other devices. Try again once sync reconnects.';
-  }
   if (status === 404) {
     return 'Not deleted: this session is already gone.';
   }

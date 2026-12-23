@@ -59,7 +59,7 @@ export function codexLauncherHookCommand(
  * from PowerShell (src/build/hook-shell-template.ts buildCodexWindowsCommand),
  * where a statement that starts with a quoted path is a string expression and
  * a parse error, so the path needs PowerShell's call operator `& ` (the same
- * form the Gemini and Cursor installers write).
+ * form the Gemini installer writes).
  */
 export function codexLauncherHookCommandWindows(launcherPath: string, hookEvent: string): string {
   return `& ${codexLauncherHookCommand(launcherPath, hookEvent, 'win32')}`;

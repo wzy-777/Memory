@@ -4,7 +4,7 @@ Open your recap on the computer where Claude-Mem saved your work. All your suppo
 
 | Where you work | How to open the recap |
 | --- | --- |
-| Claude Code or Grok Build with the full plugin | Type `/2026`. If that name is taken, use `/claude-mem:2026`. |
+| Claude Code with the full plugin | Type `/2026`. If that name is taken, use `/claude-mem:2026`. |
 | Codex with the Claude-Mem plugin | Type `$2026` after installing with `npx claude-mem@latest install`. If the shortcut is missing or taken, use `$claude-mem:2026`. |
 | Other clients | Run `npx claude-mem@latest 2026` in a local terminal. |
 
@@ -26,15 +26,9 @@ The recap can show which tools you used most. It counts distinct eligible sessio
 
 The recap uses eligible local records from calendar year 2026. Remote copies, imports and explicit recap commands are excluded. A new installation with no qualifying history explains how to get started. By default the report omits saved titles. Only use `--with-titles` if you want them included in the HTML file. The PNG cards omit titles.
 
-## Cloud Sync is optional
-
-Your agents can already share one local history. Cloud Sync makes new memories available to your connected agents wherever you work. After the cards, you can explore a trial, connect an existing account or check sync status. Opening the recap does not start a trial. The website checks your signed-in account after you choose to continue. The cards and the link to Cloud Sync contain no tool breakdown or memory text.
-
-If you set up local memory and have no previous Cloud Sync activity on this computer, the end slide shows **Bring your memory everywhere.** above **Start my free 30-day trial**. Your memory count stays with your active days. You can still choose **Share My Card** to open the card picker. Dismiss the offer to put sharing first for the rest of the recap. Signing in alone won’t start a trial.
-
 ## Other plugins
 
-The dedicated Cursor, Grok Bot, Cowork and OpenClaw plugins include instructions for using the terminal command. Each plugin needs its own update. A bot or remote workspace cannot read history from your personal computer through this command.
+The dedicated Cursor, Grok Bot and Cowork plugins include instructions for using the terminal command. Each plugin needs its own update. A bot or remote workspace cannot read history from your personal computer through this command.
 
 ## Wrapped launch handoff
 
@@ -196,31 +190,13 @@ film, personal score or front card in view. `cards_seen` requires at least
 half the front card in view. Skipping the film or using reduced motion can
 record both without `film_finished`, which means playback reached the end.
 These signals measure browser visibility. They cannot tell whether someone
-watched. A download or Cloud Sync click records intent.
+watched. A download or share click records intent.
 
 The live receiver requires explicit permission even where anonymous run
 counts are enabled by default. It honors `DO_NOT_TRACK=1` and browser Do Not
 Track signals. Browser restrictions, a hidden tab, an expired preview or
 an unavailable receiver can leave a generated report without an open signal.
 Reopening the saved report is always offline.
-
-Deploy the website redirects for `/2026/sync` and `/2026/sync/popup` before releasing this client. The saved HTML uses these plain URLs. With explicit live telemetry, `cloud_cta_seen` and `trial_offer_seen` require at least half the corresponding button to enter the visible viewport. The latter covers only the explicit trial offer. `trial_offer_clicked` is a subset of `cloud_clicked`. `x_draft_clicked` records a request to open the X composer. None of these actions confirms an external conversion.
-
-The trial offer and **Explore Cloud Sync** use those plain paths. With
-evidence of earlier access or partial setup, **Connect another agent**
-opens `https://cmem.ai/connect`. With local sync settings, **Check sync
-status** and **Manage Cloud Sync** open `https://cmem.ai/account` for plan
-and device details. A receipt shows that a memory synced in the past.
-The website checks current access after sign-in. The recap sends no
-account, device or agent details with any link.
-
-The website assigns the fixed checkout label `trial_entry=wrapped_popup`
-to trial links opened from a panel recap. Count distinct accounts on the server's
-`cloud_sync_trial_started` event with that entry and `campaign=year_in_review_2026`.
-A direct recap keeps `trial_entry=skills`. Account and connection links
-carry no checkout label. Compare these aggregate counts
-separately. One person can have multiple installations, a trial can start later,
-and no account-to-installation join is made.
 
 ### Where the popup appears on macOS
 

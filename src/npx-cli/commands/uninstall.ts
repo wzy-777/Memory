@@ -393,22 +393,6 @@ export function preservedDataDirectoryHint(
   return { location: dataDirectory, removeCommand: `rm -rf -- '${dataDirectory.replaceAll("'", "'\\''")}'`, shell: 'sh' };
 }
 
-/**
- * `install --ide cursor` adds claude-mem's hooks to ~/.cursor/hooks.json and
- * its server to ~/.cursor/mcp.json. uninstallCursorHooks() also removes hooks
- * and scripts by the legacy script names alone, which the user's own hooks can
- * share, so it runs only when one of claude-mem's entries is there. Exported
- * for tests.
- */
-export async function removeCursorIntegration(): Promise<number> {
-  const { hasCursorIntegration, uninstallCursorHooks } = await import('../../services/integrations/CursorHooksInstaller.js');
-  if (!hasCursorIntegration('user')) {
-    console.log('  Cursor hooks + MCP not installed; nothing to remove.');
-    return 0;
-  }
-  return uninstallCursorHooks('user');
-}
-
 export async function runUninstallCommand(): Promise<void> {
   p.intro(styleText(['bgRed', 'white'], ' claude-mem uninstall '));
 
@@ -578,19 +562,6 @@ export async function runUninstallCommand(): Promise<void> {
       const { uninstallT3Code } = await import('../../services/integrations/T3CodeInstaller.js');
       return uninstallT3Code();
     }},
-    { label: 'Hermes Agent memory provider', fn: async () => {
-      const { uninstallHermesIntegration } = await import('../../services/integrations/HermesInstaller.js');
-      return uninstallHermesIntegration();
-    }},
-    { label: 'Pi memory', fn: async () => {
-      const { uninstallPiExtension } = await import('../../services/integrations/PiInstaller.js');
-      return uninstallPiExtension();
-    }},
-    { label: 'Cursor hooks + MCP', fn: removeCursorIntegration },
-    { label: 'Windsurf hooks', fn: async () => {
-      const { uninstallWindsurfHooks } = await import('../../services/integrations/WindsurfHooksInstaller.js');
-      return uninstallWindsurfHooks();
-    }},
     { label: 'Goose MCP extension', fn: async () => {
       const { uninstallGooseMcpIntegration } = await import('../../services/integrations/McpIntegrations.js');
       return uninstallGooseMcpIntegration();
@@ -619,17 +590,9 @@ export async function runUninstallCommand(): Promise<void> {
       const { uninstallOpenCodePlugin } = await import('../../services/integrations/OpenCodeInstaller.js');
       return uninstallOpenCodePlugin();
     }},
-    { label: 'OpenClaw plugin', fn: async () => {
-      const { uninstallOpenClawPlugin } = await import('../../services/integrations/OpenClawInstaller.js');
-      return uninstallOpenClawPlugin();
-    }},
     { label: 'Codex CLI', fn: async () => {
       const { uninstallCodexCli } = await import('../../services/integrations/CodexCliInstaller.js');
       return uninstallCodexCli();
-    }},
-    { label: 'Antigravity CLI hooks + MCP', fn: async () => {
-      const { uninstallAntigravityCliHooks } = await import('../../services/integrations/AntigravityCliHooksInstaller.js');
-      return uninstallAntigravityCliHooks();
     }},
     { label: 'Gemini CLI hooks', fn: async () => {
       const { uninstallGeminiHooks } = await import('../../services/integrations/GeminiHooksInstaller.js');
@@ -662,10 +625,6 @@ export async function runUninstallCommand(): Promise<void> {
     { label: 'AtomCode hooks + MCP', fn: async () => {
       const { uninstallAtomCode } = await import('../../services/integrations/AtomCodeHooksInstaller.js');
       return uninstallAtomCode();
-    }},
-    { label: 'OMP hooks + MCP', fn: async () => {
-      const { uninstallOmpHooks } = await import('../../services/integrations/OmpHooksInstaller.js');
-      return uninstallOmpHooks();
     }},
   ];
 

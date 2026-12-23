@@ -3,9 +3,6 @@ import type { AddressInfo } from 'node:net';
 import { createHash, randomUUID } from 'node:crypto';
 import express from 'express';
 import { SessionStore } from '../../../../src/services/sqlite/SessionStore.js';
-import { buildContentOperation } from '../../../../src/services/sync/CanonicalContent.js';
-import { SyncApply } from '../../../../src/services/sync/SyncApply.js';
-import { decodeChanges } from '../../../../src/services/sync/SyncClient.js';
 import { ReviewStackRoutes } from '../../../../src/services/worker/http/routes/ReviewStackRoutes.js';
 import { WORKER_JSON_BODY_LIMIT_BYTES } from '../../../../src/shared/worker-http-limits.js';
 import { _resetRedactionConfigCache } from '../../../../src/utils/redaction.js';
@@ -40,22 +37,6 @@ async function device(id: string) {
 }
 
 type ReviewDevice = Awaited<ReturnType<typeof device>>;
-function transfer(from: ReviewDevice, to: ReviewDevice) {
-  const rows = from.store.db.query('SELECT * FROM work_state_entries WHERE origin_device_id IS NULL ORDER BY id').all() as Array<{
-    id: number; project: string; list_name: string; fields: string; created_at: string; created_at_epoch: number; sync_rev: string;
-  }>;
-  const apply = new SyncApply(to.store.db, { deviceId: to.id });
-  const cursor = BigInt(apply.getCursor());
-  const changes = rows.map((row, index) => ({
-    seq: String(cursor + BigInt(index + 1)),
-    ...buildContentOperation({
-      kind: 'work_state', originDeviceId: from.id, originLocalId: String(row.id), entityRev: String(row.sync_rev),
-      payload: { project: row.project, list_name: row.list_name, fields: JSON.parse(row.fields), created_at: row.created_at, created_at_epoch: String(row.created_at_epoch) },
-    }),
-  }));
-  apply.applyOps(decodeChanges(changes), { epoch: '1' });
-}
-
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJXkAAAAASUVORK5CYII=';
 const card = {
   key: 'artwork-1', title: 'Holiday Homepage Artwork', focus: 'Cloud Sync',
@@ -92,24 +73,6 @@ test('origin-guarded imports are atomic and retryable without a cloud account', 
   expect((await fetch(worker.url + '/action', {
     method: 'POST', headers: { Origin: 'https://other.example', 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() }, body: '{}',
   })).status).toBe(403);
-});
-
-test('a card and its thumbnail arrive through normal work-state sync and a remote Seen decision returns to its origin', async () => {
-  const laptop = await device('review-source'), replica = await device('review-replica');
-  const imported = await (await laptop.write('import', { cards: [card] })).json();
-  expect((await replica.read()).cards).toEqual([]);
-  transfer(laptop, replica);
-  expect((await replica.read()).cards[0].id).toBe(imported.firstId);
-  expect((await fetch(`${replica.url}/media/${imported.firstId}`)).status).toBe(200);
-  const seen = { action: 'seen', cardId: imported.firstId, expectedReviewId: null };
-  const mutationId = randomUUID();
-  expect((await replica.write('action', seen, mutationId)).status).toBe(200);
-  expect((await replica.write('action', seen, mutationId)).status).toBe(200);
-  transfer(replica, laptop);
-  const reviewed = await laptop.read();
-  expect(reviewed.reviews).toHaveLength(1);
-  expect(reviewed.reviews[0]).toMatchObject({ cardId: imported.firstId, action: 'seen' });
-  expect((await laptop.write('action', seen)).status).toBe(409);
 });
 
 test('the worker pages one deck revision and asks the client to restart when a review arrives mid-read', async () => {
@@ -346,34 +309,3 @@ test('older saved review records hide private sections when read, preserving the
   expect((await worker.write('action', { action:'seen-group', focus:'Launch', cardId:imported.firstId })).status).toBe(200);
 });
 
-test('competing offline images use the winning thumbnail revision and reject a superseded URL', async () => {
-  const laptop = await device('image-laptop'), studio = await device('image-studio');
-  const alternate = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGM8ranGwMAAAAY1ARyCBs22AAAAAElFTkSuQmCC';
-  const states = [];
-  for (const [worker, original] of [[laptop, image], [studio, alternate]] as const) {
-    const response = await worker.write('import', { cards:[{ ...card, imageData:'data:image/png;base64,' + original }] });
-    expect(response.status).toBe(200);
-    const initial = (await worker.read()).cards[0];
-    expect(initial.preview).toEndWith('?revision=' + createHash('sha256').update(original).digest('hex'));
-    states.push({ worker, original, initial });
-  }
-  expect(states[0].initial.id).toBe(states[1].initial.id);
-  expect(states[0].initial.preview).not.toBe(states[1].initial.preview);
-  transfer(laptop, studio);
-  transfer(studio, laptop);
-  const winner = (await laptop.read()).cards[0];
-  expect((await studio.read()).cards[0].preview).toBe(winner.preview);
-  const winning = states.find(state => state.initial.preview === winner.preview)!;
-  const losing = states.find(state => state.initial.preview !== winner.preview)!;
-  const get = (path: string) => fetch(losing.worker.origin + path);
-  expect((await get(losing.initial.preview)).status).toBe(404);
-  const active = await get(winner.preview);
-  expect(active.status).toBe(200);
-  expect(Buffer.from(await active.arrayBuffer())).toEqual(Buffer.from(winning.original, 'base64'));
-  const bare = winner.preview.split('?')[0];
-  expect((await get(bare)).status).toBe(200);
-  expect((await get(bare + '?revision=invalid')).status).toBe(400);
-  expect((await get(winner.preview + '&revision=duplicate')).status).toBe(400);
-  expect((await losing.worker.write('action', { action:'bookmark', cardId:winner.id, saved:true, revision:0 })).status).toBe(200);
-  expect((await losing.worker.read()).cards[0].preview).toBe(winner.preview);
-});

@@ -29,14 +29,12 @@ import { getParkedSlotWaiterCount } from '../../../../supervisor/process-registr
 import { getUptimeSeconds } from '../../../../shared/uptime.js';
 import { readObserverHealth } from '../../../../shared/observer-health.js';
 import { readObserverLoss, toObserverLossStatus } from '../../../../shared/observer-loss.js';
-import { assertCanonicalDecimal, type ContentKind } from '../../../sync/CanonicalContent.js';
-import type { CloudSync } from '../../../sync/CloudSync.js';
 import { emitContextInvalidation } from '../../../../shared/context-invalidation.js';
 import { parseProjectList } from '../../../../shared/project-list.js';
 import { resolveDateBound } from '../../../../shared/date-bounds.js';
 import { AppError } from '../../../server/ErrorHandler.js';
 import { listingOffsetCapMessage, capListingPage } from '../../../../shared/listing-offset-cap.js';
-import { parseStringListField } from '../../../sync/string-list-field.js';
+import { parseStringListField } from '../../../../shared/string-list-field.js';
 import type { DocKind } from '../../../vector/doc-kind.js';
 import { projectReadKeysFor } from '../../search/project-where-filter.js';
 import { readTranscriptSegment } from '../../transcript-segment.js';
@@ -80,7 +78,7 @@ const stringArrayLike = z.preprocess((value) => {
 // array is bounded because every id is a full row (narrative, facts, concepts,
 // file lists) on the way back — an unbounded list is a way to page the whole
 // table in one request. 100 matches the ceiling the adapters already advertise
-// (`pi-extension` maxItems, `recall-mcp-server` maxItems) and the server
+// (adapter maxItems, `recall-mcp-server` maxItems) and the server
 // `/v1/observations/batch` schema.
 const OBSERVATIONS_BATCH_MAX_IDS = 100;
 
@@ -602,87 +600,33 @@ export class DataRoutes extends BaseRouteHandler {
     this.deleteSyncedContent(req, res, 'prompt', 'user_prompts');
   });
 
-  /** Pure safety check: can this row be deleted right now without stranding a replica? No mutation. */
-  private assertRowDeletable(
-    cloudSync: CloudSync | null,
-    store: ReturnType<DatabaseManager['getSessionStore']>,
-    kind: ContentKind,
-    originLocalId: string,
-  ): { ok: true } | { ok: false; status: number; error: string } {
-    if (cloudSync?.isConfigured()) {
-      if (!cloudSync.status().deviceId) {
-        return { ok: false, status: 503, error: 'cloud sync identity unavailable; refusing an unreplicated delete' };
-      }
-      return { ok: true };
-    }
-    // A row with an acknowledged entity head must never be silently deleted
-    // while its sync identity is unavailable: that would strand replicas.
-    const acknowledged = store.db.prepare(`
-      SELECT 1 AS found FROM sync_entity_heads
-      WHERE kind = ? AND origin_local_id = ? LIMIT 1
-    `).get(kind, originLocalId) as { found: number } | undefined;
-    if (acknowledged) {
-      return { ok: false, status: 503, error: 'cloud sync unavailable; refusing an unreplicated delete' };
-    }
-    return { ok: true };
-  }
-
-  /** Mutation only — caller must have already called assertRowDeletable for this row. */
-  private commitRowDelete(
-    cloudSync: CloudSync | null,
-    store: ReturnType<DatabaseManager['getSessionStore']>,
-    kind: ContentKind,
-    table: 'observations' | 'session_summaries' | 'user_prompts',
-    originLocalId: string,
-  ): string | null {
-    if (cloudSync?.isConfigured()) {
-      return cloudSync.queueDelete(kind, originLocalId);
-    }
-    store.db.prepare(
-      `DELETE FROM ${table} WHERE id = ? AND origin_device_id IS NULL`
-    ).run(originLocalId);
-    return null;
-  }
-
-  /** Production deletion surface: safety check and row delete for a single content row. */
+  /** Production deletion surface: delete a local content row. */
   private deleteSyncedContent(
     req: Request,
     res: Response,
     kind: DocKind,
     table: 'observations' | 'session_summaries' | 'user_prompts',
   ): void {
-    let originLocalId: string;
-    try {
-      originLocalId = assertCanonicalDecimal(req.params.id, { positive: true });
-    } catch {
-      this.badRequest(res, 'id must be a positive canonical decimal string');
+    const id = req.params.id;
+    if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) {
+      this.badRequest(res, 'id must be a positive integer');
       return;
     }
 
     const store = this.dbManager.getSessionStore();
-    const row = store.db.prepare(`
-      SELECT CAST(id AS TEXT) AS id FROM ${table}
-      WHERE id = ? AND origin_device_id IS NULL
-    `).get(originLocalId) as { id: string } | undefined;
+    const row = store.db.prepare(`SELECT CAST(id AS TEXT) AS id FROM ${table} WHERE id = ?`).get(id) as { id: string } | undefined;
     if (!row) {
-      this.notFound(res, `${kind} #${originLocalId} not found`);
+      this.notFound(res, `${kind} #${id} not found`);
       return;
     }
 
-    const cloudSync = this.dbManager.getCloudSync();
-    const check = this.assertRowDeletable(cloudSync, store, kind, originLocalId);
-    if (!check.ok) {
-      res.status(check.status).json({ error: check.error });
-      return;
-    }
-
-    const entityRev = this.commitRowDelete(cloudSync, store, kind, table, originLocalId);
+    store.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
 
     emitContextInvalidation('all', `delete-${kind}`, 'removal');
 
     // Only after the delete committed: open viewer tabs drop the row live.
-    this.sseBroadcaster.broadcast({ type: 'item_deleted', itemType: kind, id: Number(originLocalId) });
-    res.json({ success: true, id: originLocalId, kind, entity_rev: entityRev });
+    this.sseBroadcaster.broadcast({ type: 'item_deleted', itemType: kind, id: Number(id) });
+    res.json({ success: true, id, kind, entity_rev: null });
   }
 
   private handleGetStats = this.wrapHandler((req: Request, res: Response): void => {
@@ -809,58 +753,29 @@ export class DataRoutes extends BaseRouteHandler {
         return;
       }
 
-      // Rows synced from another device belong to that device: the FK cascade
-      // would drop them here without a tombstone. Refuse instead.
-      const remoteChildren = store.db.prepare(`
-        SELECT
-          (SELECT COUNT(*) FROM observations WHERE memory_session_id = ? AND origin_device_id IS NOT NULL)
-          + (SELECT COUNT(*) FROM session_summaries WHERE memory_session_id = ? AND origin_device_id IS NOT NULL)
-          + (SELECT COUNT(*) FROM user_prompts WHERE session_db_id = ? AND origin_device_id IS NOT NULL) AS n
-      `).get(sessionRow.memory_session_id, sessionRow.memory_session_id, sessionRow.id) as { n: number };
-      if (remoteChildren.n > 0) {
-        res.status(409).json({
-          error: 'session holds memories synced from another device; delete those on that device first',
-          remoteItemCount: remoteChildren.n,
-        });
-        return;
-      }
-
       type ChildRow = { kind: DocKind; table: 'observations' | 'session_summaries' | 'user_prompts'; id: string };
       const childRows: ChildRow[] = [];
 
       if (sessionRow.memory_session_id) {
         const observations = store.db.prepare(
-          `SELECT CAST(id AS TEXT) AS id FROM observations WHERE memory_session_id = ? AND origin_device_id IS NULL`
+          `SELECT CAST(id AS TEXT) AS id FROM observations WHERE memory_session_id = ?`
         ).all(sessionRow.memory_session_id) as Array<{ id: string }>;
         childRows.push(...observations.map(row => ({ kind: 'observation' as const, table: 'observations' as const, id: row.id })));
 
         const summaries = store.db.prepare(
-          `SELECT CAST(id AS TEXT) AS id FROM session_summaries WHERE memory_session_id = ? AND origin_device_id IS NULL`
+          `SELECT CAST(id AS TEXT) AS id FROM session_summaries WHERE memory_session_id = ?`
         ).all(sessionRow.memory_session_id) as Array<{ id: string }>;
         childRows.push(...summaries.map(row => ({ kind: 'summary' as const, table: 'session_summaries' as const, id: row.id })));
       }
 
       const prompts = store.db.prepare(
-        `SELECT CAST(id AS TEXT) AS id FROM user_prompts WHERE session_db_id = ? AND origin_device_id IS NULL`
+        `SELECT CAST(id AS TEXT) AS id FROM user_prompts WHERE session_db_id = ?`
       ).all(sessionRow.id) as Array<{ id: string }>;
       childRows.push(...prompts.map(row => ({ kind: 'prompt' as const, table: 'user_prompts' as const, id: row.id })));
 
-      const cloudSync = this.dbManager.getCloudSync();
-
-      // Pre-flight: validate every row can be safely deleted BEFORE mutating any of them.
-      for (const row of childRows) {
-        const check = this.assertRowDeletable(cloudSync, store, row.kind, row.id);
-        if (!check.ok) {
-          res.status(check.status).json({ error: check.error });
-          return;
-        }
-      }
-
       const deletedCounts = { observations: 0, summaries: 0, prompts: 0, toolUses: 0 };
-      // queueDelete's own transaction nests as a savepoint, so a failure
-      // part-way rolls back every tombstone and row delete.
       for (const row of childRows) {
-        this.commitRowDelete(cloudSync, store, row.kind, row.table, row.id);
+        store.db.prepare(`DELETE FROM ${row.table} WHERE id = ?`).run(row.id);
         if (row.kind === 'observation') deletedCounts.observations++;
         else if (row.kind === 'summary') deletedCounts.summaries++;
         else deletedCounts.prompts++;

@@ -1,25 +1,21 @@
 // The one My Work store in the browser. Components read it with `useStore.use.<key>()` or `useStore(selector)`;
 // everything outside React reads `useStore.getState()`.
-import { useShallow } from 'zustand/react/shallow'
 import type { Agent, Device } from '@/data'
 import type { ConnectionStatus } from '@/live/connection-status'
-import { sharedViewerOwner } from '@/live/shared-viewer-session'
 import { localSource } from '@/live/local-source'
 import { sampleSourceAtThisAddress } from '@/live/sample-source'
-import { isServedFromCloud } from '@/live/served-from'
-import { sendHostedUsage, sendUsageReport } from '@/live/usage'
+import { sendUsageReport } from '@/live/usage'
 import type { WorkDataSource, WorkModel } from '@/live/work-data-source'
 import { createBoundStore, PREFERENCES_STORAGE_KEY } from './create-store'
 import { createSelectors } from './create-selectors'
-import type { StoreEnvironment, Workspace } from './store-types'
+import type { StoreEnvironment } from './store-types'
 
 /**
  * `?source=sample` shows the fixtures (with `&sample-state=reply-card`, a reply card that can be tried, as a demonstration:
  * sampleSourceAtThisAddress); otherwise the local worker (through the dev proxy, or same origin when the worker serves
  * this page). Never falls back to sample data.
  */
-const sharedOwner = sharedViewerOwner()
-export const ACTIVE_SOURCE: WorkDataSource = !sharedOwner && new URLSearchParams(window.location.search).get('source') === 'sample' ? sampleSourceAtThisAddress() : localSource
+export const ACTIVE_SOURCE: WorkDataSource = new URLSearchParams(window.location.search).get('source') === 'sample' ? sampleSourceAtThisAddress() : localSource
 
 /**
  * Where the display preferences are saved. persist writes on every state change, live models included, so a value
@@ -112,10 +108,9 @@ const useStoreBase = createBoundStore({
   href: () => window.location.href,
   writeUrl: pageHistory.writeUrl,
   storage: browserStorage(),
-  // The signed-in shared host records consent-aware milestones on its overview GET.
-  // Local workers and the legacy hosted viewer retain their existing usage endpoint.
-  reportsUsage: !sharedOwner && ACTIVE_SOURCE === localSource,
-  sendUsage: isServedFromCloud(window.location.hostname) ? sendHostedUsage : sendUsageReport,
+  // Local workers record which page opened on their existing usage endpoint; sample data is not usage.
+  reportsUsage: ACTIVE_SOURCE === localSource,
+  sendUsage: sendUsageReport,
   scrollToTop: () => window.scrollTo(0, 0),
   savedScrollY: pageHistory.savedScrollY,
 })
@@ -148,15 +143,6 @@ export function useConnection(): ConnectionStatus {
 
 /** True for a few seconds after this request's recorded content changed. */
 export const useFreshlyUpdated = (requestId: string) => useStore((state) => state.work.freshlyUpdatedIds.has(requestId))
-
-/** Where the work is seen: in sample mode the wireframe's switch, otherwise the source (the local worker is at home, cmem.ai on the go). */
-export function useWorkspace(): Workspace {
-  return useStore(useShallow((state) => {
-    const { mode, team, connected } = state.view.workspace
-    const { sourceKind } = state.work
-    return { mode: sourceKind === 'sample' || sourceKind === null ? mode : sourceKind === 'cloud' ? 'web' : 'home', team, connected }
-  }))
-}
 
 export const requestById = (id: string) => currentWorkModel().requests.find((request) => request.id === id) ?? null
 

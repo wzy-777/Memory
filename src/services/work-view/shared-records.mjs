@@ -1,6 +1,6 @@
 // Shared My Work is carried inside the existing primitive work_state envelope.
 // The canonical JSON/hash/revision helpers are the same ones used by CloudSync.
-import { canonicalJson, sha256Base64Url, assertCanonicalDecimal } from '../sync/CanonicalContent.js';
+import { canonicalJson, sha256Base64Url, assertCanonicalDecimal } from '../../shared/canonical-content.js';
 
 export const SHARED_WORK_PREFIX = '__my_work_v1:';
 export const SHARED_WORK_VERSION = 1;

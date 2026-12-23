@@ -10,11 +10,10 @@ import { installDshTranscriptWatch, uninstallDshTranscriptWatch, dshWatchConfigP
 
 let dir: string;
 let previous: Record<string, string | undefined>;
-const keys = ['PI_CODING_AGENT_DIR', 'DSH_HOME', 'CLAUDE_MEM_DEV_HOOK_SOURCE', 'CLAUDE_MEM_TRANSCRIPTS_CONFIG_PATH', 'PATH', 'DSH_TEST_LOG', 'DSH_TEST_FAIL'];
+const keys = ['DSH_HOME', 'CLAUDE_MEM_DEV_HOOK_SOURCE', 'CLAUDE_MEM_TRANSCRIPTS_CONFIG_PATH', 'PATH', 'DSH_TEST_LOG', 'DSH_TEST_FAIL'];
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'cmem-harness-install-'));
   previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  process.env.PI_CODING_AGENT_DIR = join(dir, 'pi');
   process.env.DSH_HOME = join(dir, 'dsh-home');
   process.env.CLAUDE_MEM_DEV_HOOK_SOURCE = '1';
   process.env.CLAUDE_MEM_TRANSCRIPTS_CONFIG_PATH = join(dir, 'custom', 'watch.json');
@@ -34,45 +33,6 @@ function fakeDsh(): void {
     'const fs=require("node:fs");fs.appendFileSync(process.env.DSH_TEST_LOG,JSON.stringify(process.argv.slice(2))+"\\n");process.exit(process.env.DSH_TEST_FAIL==="1"?1:0);\n', { mode: 0o755 });
   process.env.PATH = bin + ':' + process.env.PATH;
   process.env.DSH_TEST_LOG = join(dir, 'dsh-calls.jsonl');
-}
-
-function runIsolatedPi(script: string, options: { missing?: string; beforeImport?: string } = {}): any {
-  const checkout = join(dir, 'pi-checkout');
-  const bundleDir = join(checkout, 'dist', 'pi-extension');
-  mkdirSync(bundleDir, { recursive: true });
-  mkdirSync(join(checkout, 'pi'), { recursive: true });
-  for (const file of ['package.json', 'LICENSE', 'NOTICE', 'pi/THIRD-PARTY-LICENSE.txt', 'pi/TYPEBOX-LICENSE.txt', 'pi/TYPEBOX-PROVENANCE.json']) {
-    writeFileSync(join(checkout, file), readFileSync(join(process.cwd(), file)));
-  }
-  const attribution = [
-    ['LICENSE.txt', 'pi/THIRD-PARTY-LICENSE.txt'],
-    ['CLAUDE-MEM-LICENSE.txt', 'LICENSE'],
-    ['CLAUDE-MEM-NOTICE.txt', 'NOTICE'],
-    ['TYPEBOX-LICENSE.txt', 'pi/TYPEBOX-LICENSE.txt'],
-    ['TYPEBOX-PROVENANCE.json', 'pi/TYPEBOX-PROVENANCE.json'],
-  ];
-  for (const [name, source] of attribution) writeFileSync(join(bundleDir, name), readFileSync(join(checkout, source)));
-  // This fixture tests file installation only; the bundle contract test builds the actual source.
-  writeFileSync(join(bundleDir, 'index.js'), 'export default function fixtureExtension() {}');
-  if (options.missing) rmSync(join(checkout, options.missing));
-  const module = new URL('../../src/services/integrations/PiInstaller.ts', import.meta.url).href;
-  const result = spawnSync(process.execPath, ['--eval',
-    (options.beforeImport || '') +
-    'const pi = await import(' + JSON.stringify(module) + ');\n' +
-    'const { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } = await import("node:fs");\n' +
-    'const { join } = await import("node:path");\n' +
-    'const owned = ["index.js", "package.json", "LICENSE.txt", "CLAUDE-MEM-LICENSE.txt", "CLAUDE-MEM-NOTICE.txt", "TYPEBOX-LICENSE.txt", "TYPEBOX-PROVENANCE.json"];\n' +
-    'const folder = pi.piExtensionDirectory();\n' +
-    'const snapshot = () => Object.fromEntries(owned.map(name => [name, readFileSync(join(folder, name), "utf8")]));\n' +
-    script,
-  ], {
-    cwd: checkout, encoding: 'utf8', timeout: 15_000,
-    env: { ...process.env, CLAUDE_CONFIG_DIR: join(dir, 'claude'), CLAUDE_MEM_DATA_DIR: join(dir, 'data') },
-  });
-  if (result.status !== 0) throw new Error(result.stderr || String(result.error));
-  const output = result.stdout.split('\n').find(line => line.startsWith('PI_RESULT='));
-  if (!output) throw new Error('Isolated Pi test produced no result: ' + result.stdout);
-  return JSON.parse(output.slice('PI_RESULT='.length));
 }
 
 function runIsolatedDsh(script: string, missing?: string): any {
@@ -102,131 +62,8 @@ function runIsolatedDsh(script: string, missing?: string): any {
 }
 
 describe('first-party harness installers', () => {
-  it('accepts Pi/DeepSeek aliases', () => {
-    expect(canonicalIntegrationId('pi-mono')).toBe('pi');
+  it('accepts the DeepSeek Harness alias', () => {
     expect(canonicalIntegrationId('deepseek-harness')).toBe('dsh');
-  });
-
-  it('installs complete Pi attribution twice and uninstalls only its seven owned files', () => {
-    const result = runIsolatedPi(`
-      const first = pi.installPiExtension();
-      writeFileSync(join(folder, 'personal-note.txt'), 'keep');
-      const second = pi.installPiExtension();
-      const installed = snapshot();
-      const extensionPath = pi.piExtensionPath();
-      const removed = pi.uninstallPiExtension();
-      console.log('PI_RESULT=' + JSON.stringify({ first, second, installed, extensionPath, removed,
-        remaining: readdirSync(folder), note: readFileSync(join(folder, 'personal-note.txt'), 'utf8') }));
-    `);
-    expect(result.first).toBe(0);
-    expect(result.second).toBe(0);
-    expect(result.extensionPath.endsWith('/extensions/claude-mem/index.js')).toBe(true);
-    expect(JSON.parse(result.installed['package.json']).type).toBe('module');
-    expect(result.installed['LICENSE.txt']).toBe(readFileSync('pi/THIRD-PARTY-LICENSE.txt', 'utf8'));
-    expect(result.installed['CLAUDE-MEM-LICENSE.txt']).toBe(readFileSync('LICENSE', 'utf8'));
-    expect(result.installed['CLAUDE-MEM-NOTICE.txt']).toBe(readFileSync('NOTICE', 'utf8'));
-    expect(result.installed['TYPEBOX-LICENSE.txt']).toBe(readFileSync('pi/TYPEBOX-LICENSE.txt', 'utf8'));
-    expect(result.installed['TYPEBOX-PROVENANCE.json']).toBe(readFileSync('pi/TYPEBOX-PROVENANCE.json', 'utf8'));
-    expect(result.removed).toBe(0);
-    expect(result.remaining).toEqual(['personal-note.txt']);
-    expect(result.note).toBe('keep');
-  });
-
-  it('reports file installation and status without claiming automatic Pi capture is verified', () => {
-    const result = runIsolatedPi(`
-      const log = console.log;
-      const messages = [];
-      console.log = (...values) => messages.push(values.map(String).join(' '));
-      let installed, status, afterInstall, afterStatus;
-      try {
-        installed = pi.installPiExtension();
-        afterInstall = snapshot();
-        messages.push('STATUS_BOUNDARY');
-        status = pi.piExtensionStatus();
-        afterStatus = snapshot();
-      } finally { console.log = log; }
-      console.log('PI_RESULT=' + JSON.stringify({ installed, status, afterInstall, afterStatus, messages }));
-    `);
-    expect(result.installed).toBe(0);
-    expect(result.status).toBe(0);
-    expect(result.afterStatus).toEqual(result.afterInstall);
-    const boundary = result.messages.indexOf('STATUS_BOUNDARY');
-    expect(boundary).toBeGreaterThan(0);
-    for (const messages of [result.messages.slice(0, boundary), result.messages.slice(boundary + 1)]) {
-      const text = messages.join('\n');
-      expect(text).toContain('extension files');
-      expect(text).toContain('Automatic memory capture is not verified');
-      expect(text).toContain('docs/pi-native-capture.md');
-    }
-  });
-
-  it('keeps a missing extension status nonzero and leaves its destination absent while giving Pi compatibility guidance', () => {
-    const result = runIsolatedPi(`
-      const log = console.log;
-      const messages = [];
-      console.log = (...values) => messages.push(values.map(String).join(' '));
-      let status;
-      try { status = pi.piExtensionStatus(); } finally { console.log = log; }
-      console.log('PI_RESULT=' + JSON.stringify({ status, messages, exists: existsSync(folder) }));
-    `);
-    expect(result.status).toBe(1);
-    expect(result.exists).toBe(false);
-    const text = result.messages.join('\n');
-    expect(text).toContain('Pi extension files: not installed');
-    expect(text).toContain('Automatic memory capture is not verified');
-    expect(text).toContain('docs/pi-native-capture.md');
-  });
-
-  it.each(['LICENSE', 'NOTICE', 'pi/THIRD-PARTY-LICENSE.txt', 'pi/TYPEBOX-LICENSE.txt', 'pi/TYPEBOX-PROVENANCE.json', 'dist/pi-extension/TYPEBOX-LICENSE.txt'])
-    ('refuses missing Pi input %s before creating a destination', (missing: string) => {
-      const result = runIsolatedPi(`
-        const status = pi.installPiExtension();
-        console.log('PI_RESULT=' + JSON.stringify({ status, exists: existsSync(folder) }));
-      `, { missing });
-      expect(result.status).toBe(1);
-      expect(result.exists).toBe(false);
-    });
-
-  it('preserves a working Pi set and unrelated files when a required notice is missing', () => {
-    const result = runIsolatedPi(`
-      mkdirSync(folder, { recursive: true });
-      for (const name of owned) writeFileSync(join(folder, name), 'previous-' + name);
-      writeFileSync(join(folder, 'personal-note.txt'), 'keep');
-      const before = snapshot();
-      const status = pi.installPiExtension();
-      console.log('PI_RESULT=' + JSON.stringify({ status, before, after: snapshot(),
-        note: readFileSync(join(folder, 'personal-note.txt'), 'utf8') }));
-    `, { missing: 'NOTICE' });
-    expect(result.status).toBe(1);
-    expect(result.after).toEqual(result.before);
-    expect(result.note).toBe('keep');
-  });
-
-  it('restores the working Pi set after a mid-replacement rename refuses', () => {
-    const result = runIsolatedPi(`
-      mkdirSync(folder, { recursive: true });
-      for (const name of owned) writeFileSync(join(folder, name), 'previous-' + name);
-      writeFileSync(join(folder, 'personal-note.txt'), 'keep');
-      const before = snapshot();
-      const status = pi.installPiExtension();
-      console.log('PI_RESULT=' + JSON.stringify({ status, before, after: snapshot(),
-        note: readFileSync(join(folder, 'personal-note.txt'), 'utf8') }));
-    `, { beforeImport: `
-      const fs = await import('node:fs');
-      const rename = fs.renameSync;
-      const { mock } = await import('bun:test');
-      let refuse = true;
-      mock.module('node:fs', () => ({ ...fs, renameSync(from, to) {
-        if (refuse && String(from).includes('.claude-mem-files-') && String(to).endsWith('package.json')) {
-          refuse = false;
-          throw new Error('injected one-time rename refusal');
-        }
-        return rename(from, to);
-      } }));
-    ` });
-    expect(result.status).toBe(1);
-    expect(result.after).toEqual(result.before);
-    expect(result.note).toBe('keep');
   });
 
   it('refreshes the complete marketplace license pair without changing an unrelated file', () => {

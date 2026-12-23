@@ -3,7 +3,7 @@
  * `owner-prompts.md` and `excluded-agent-written-prompts.md` in the exact
  * format `export_owner_prompts.py` writes, so `save_goals.py` checks quotes
  * the same way. One filter for every agent (Claude Code, Codex, Gemini CLI,
- * Antigravity CLI, OpenCode) instead of the script's two.
+ * OpenCode) instead of the script's two.
  */
 
 import { createHash } from 'node:crypto';
@@ -17,7 +17,7 @@ const MAXIMUM_KEPT_PROMPT_CHARACTERS = 3000;
 
 /** The `tool` word in each heading, as export_owner_prompts.py names its two. */
 const TOOL_NAMES: Record<string, string> = {
-  'claude-code': 'claude', codex: 'codex', 'gemini-cli': 'gemini', 'antigravity-cli': 'antigravity', opencode: 'opencode',
+  'claude-code': 'claude', codex: 'codex', 'gemini-cli': 'gemini', opencode: 'opencode',
 };
 
 const pad = (value: number) => String(value).padStart(2, '0');

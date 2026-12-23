@@ -128,7 +128,7 @@
 </p>
 
 <p align="center">
-  Claude-Mem runs a second agent beside it that takes notes while it works. The next session starts with a short index of what matters, and pulls in the details only when it needs them. Works with Claude Code, Codex, Cursor, OpenCode and 11 more agents. Copilot CLI, Goose, Roo Code, Warp, Zed and Amp can search your memory, but their sessions aren't recorded.
+  Claude-Mem runs a second agent beside it that takes notes while it works. The next session starts with a short index of what matters, and pulls in the details only when it needs them. Works with Claude Code, Codex, OpenCode and more agents. Copilot CLI, Goose, Roo Code, Warp, Zed and Amp can search your memory, but their sessions aren't recorded.
 </p>
 
 ---
@@ -143,11 +143,11 @@ npx claude-mem install
 
 The installer finds the agents on your machine and asks which ones to set up. Then just start working: observations stream in from your first prompt, and your second session in a project opens with memory from the first. (Copilot CLI, Goose, Roo Code, Warp, Zed and Amp get memory search only, so their sessions don't add to it.)
 
-Keep your memories on this computer, or [try Cloud Sync free for 30 days](https://cmem.ai/cloud-sync) to sync them across devices and see them in your private Work View. Your first trial needs no card. Add one later if you choose to continue at $12/month. Cloud Sync uses your current memory provider.
+Keep your memories on this computer. Your memory lives in `~/.claude-mem` on your machine.
 
 Prefer to skip the sign-in? Pass an explicit `--provider` flag, set `CLAUDE_MEM_ONLINE_OPTIN=false`, or run in CI/non-interactive shells — the installer completes without any account interaction.
 
-Your memory lives in `~/.claude-mem` on your machine. Cloud sync is opt-in. Anonymous usage analytics are on by default; `npx claude-mem telemetry disable` turns them off ([what's collected](https://docs.claude-mem.ai/telemetry)). claude-mem also updates itself to the release its owner promotes, checking once a day. It waits until you are away, or installs anyway after a full day of busy time; set `CLAUDE_MEM_AUTO_UPDATE` to `false` in `~/.claude-mem/settings.json` to turn that off ([how it works](https://docs.claude-mem.ai/auto-update)).
+Anonymous usage analytics are on by default; `npx claude-mem telemetry disable` turns them off ([what's collected](https://docs.claude-mem.ai/telemetry)). claude-mem also updates itself to the release its owner promotes, checking once a day. It waits until you are away, or installs anyway after a full day of busy time; set `CLAUDE_MEM_AUTO_UPDATE` to `false` in `~/.claude-mem/settings.json` to turn that off ([how it works](https://docs.claude-mem.ai/auto-update)).
 
 Or install from the plugin marketplace inside Claude Code:
 
@@ -181,22 +181,9 @@ npx claude-mem install --ide opencode
 npx claude-mem install --ide t3code
 ```
 
-**Antigravity CLI** ([setup guide](https://docs.claude-mem.ai/antigravity-cli/setup)):
+**DeepSeek Harness** uses the worker runtime. See [native harness setup](docs/native-harness-integrations.md) for capture, recall, and troubleshooting.
 
 ```bash
-npx claude-mem install --ide antigravity
-```
-
-**OMP (Oh My Pi):**
-
-```bash
-npx claude-mem install --ide omp
-```
-
-**Pi and DeepSeek Harness** use the worker runtime. See [native harness setup](docs/native-harness-integrations.md) for capture, recall, and troubleshooting.
-
-```bash
-npx claude-mem install --ide pi
 npx claude-mem install --ide dsh --dsh-profile tui
 ```
 
@@ -210,19 +197,9 @@ The full list of `--ide` values is in `npx claude-mem --help`.
 
 #### Grok Bot
 
-Grok Bot has no host hooks, so we watch the chat log files. Default is CMEM Pro, the hosted memory. Local observer is opt-in: `--provider host`. Installing this plugin does not install Cursor.
+Grok Bot has no host hooks, so we watch the chat log files. Default is CMEM Pro, the hosted memory. Local observer is opt-in: `--provider host`.
 
 **Opt-in awareness push:** needle observations (`decision`, `bugfix`, `security_alert`, `sensitive`) are appended as dated `- YYYY-MM-DD [awareness] …` lines into that bot's `memory/log/YYYY-MM.md`. Grok Bot already re-reads the log from disk. This does not write `profile.md`, user-memory, or project memory. Enable with `CLAUDE_MEM_GROK_BOT_AWARENESS_ENABLED=true` and set `CLAUDE_MEM_GROK_BOT_AWARENESS_AGENT_IDS` to your agent UUIDs (empty by default).
-
-#### 🦞 OpenClaw Gateway
-
-Install claude-mem as a persistent memory plugin on [OpenClaw](https://openclaw.ai) gateways with a single command:
-
-```bash
-curl -fsSL https://install.cmem.ai/openclaw.sh | bash
-```
-
-The installer handles dependencies, plugin setup, AI provider configuration, worker startup, and optional real-time observation feeds to Telegram, Discord, Slack, and more. See the [OpenClaw Integration Guide](https://docs.claude-mem.ai/openclaw-integration) for details.
 
 ## What You Get
 
@@ -235,20 +212,18 @@ Run `npx claude-mem start`, then `npx claude-mem status` to see the worker's por
 - 🗂️ **Review Stack** (`/?view=review-stack`). Flip through saved cards in **Browse**, or switch to **Work** to mark each one **Seen**, save it, leave a follow-up or skip it. Your agent can add cards with the `import_review_cards` tool.
 - 📏 **My Rules** (`/?view=rules`). Rules suggested from how you actually work. Approve or reject each suggestion; approved rules go into `MY-RULES.md`, and **Load my rules into Claude Code** makes your agent follow them. Anything you reject waits under **Dismissed** with Undo.
 - 🔎 **Find work** (`/?view=find`, or Cmd K / Ctrl K). Find a focus area by its name or goal, a request by its title, or a rule in use. **Search loaded memories** carries the same words into Memory.
-- ⚙️ **Workspace** (`/?view=workspace`, the **…** in the top bar). Theme, language and focus area artwork, plus Team view, help and developer options.
-- 💻 **Machine and sync** (`/?view=machine`, from Workspace). Where this computer reads your work from, cloud sync, the last focus review, the worker version and the last learning run. When a review fails, the details are here.
+- ⚙️ **Workspace** (`/?view=workspace`, the **…** in the top bar). Theme, language and focus area artwork, plus help and developer options.
 
 Read the [My Work guide](https://docs.claude-mem.ai/usage/my-work) for every screen. Memory, sessions and settings are under **Memory**, at `/viewer`.
 
 ### Memory that runs on its own
 
 - 🧠 **The next session starts where the last one left off.** Each session opens with a compact index of past observations, layered so the agent opens full details only when it needs them, and the header can show what each layer costs in tokens.
-- ✨ **[Replay your 2026](docs/year-in-review.md).** Try `/2026` in Claude Code or Grok Build, `$2026` in Codex (fallback `$claude-mem:2026`), or `npx claude-mem@latest 2026` in a local terminal. Your recap plays automatically and ends with three shareable cards. No account needed.
+- ✨ **[Replay your 2026](docs/year-in-review.md).** Try `/2026` in Claude Code, `$2026` in Codex (fallback `$claude-mem:2026`), or `npx claude-mem@latest 2026` in a local terminal. Your recap plays automatically and ends with three shareable cards. No account needed.
 - 🔍 **Find anything you worked on.** The mem-search skill searches your project history in three steps (index, timeline, details), so the agent spends tokens only on what it opens.
-- 👥 **Share with your team, if you want.** TeamBrain is an optional shared workspace beside My Work, with real team work lists, member attribution and linked findings. Each person chooses which folders to share and which connected apps (Linear, Slack, Granola and other MCP connections) are part of them. When you join, every app starts left out until you include it. Personal requests and review notes stay separate. [Set up a team](https://cmem.ai/teambrain/start).
 - 💻 **Search from Claude Desktop.** Search your memory from Claude Desktop conversations.
-- 🔒 **Keep secrets out of automatic capture.** `<private>` blocks in prompt text, tool inputs and tool results are removed before storage, search and Cloud Sync. On the local worker (the default runtime), explicit saves keep the text as sent.
-- 🖼️ **Screenshots, kept by default.** Keep converted copies of tool screenshots under `~/.claude-mem/media-v1/` and show them in My Work, upload them to cmem.ai only when Cloud Sync is on, and send them to the observer model only when image inference is separately enabled. Turn it off with the "Keep images" switch in Settings ([details](https://docs.claude-mem.ai/configuration#screenshots-and-images)).
+- 🔒 **Keep secrets out of automatic capture.** `<private>` blocks in prompt text, tool inputs and tool results are removed before storage and search. On the local worker (the default runtime), explicit saves keep the text as sent.
+- 🖼️ **Screenshots, kept by default.** Keep converted copies of tool screenshots under `~/.claude-mem/media-v1/` and show them in My Work; send them to the observer model only when image inference is separately enabled. Turn it off with the "Keep images" switch in Settings ([details](https://docs.claude-mem.ai/configuration#screenshots-and-images)).
 - ⚙️ **Choose what gets injected.** Fine-grained settings for what context a new session starts with.
 - 🤖 **Nothing to remember to do.** It runs on its own once installed.
 - 🔗 **Point back to past work.** Every observation has an ID you can cite through the worker API or open in the web viewer.
@@ -264,8 +239,6 @@ Read the [My Work guide](https://docs.claude-mem.ai/usage/my-work) for every scr
 - **[Installation Guide](https://docs.claude-mem.ai/installation)** - Quick start & advanced installation
 - **[Usage Guide](https://docs.claude-mem.ai/usage/getting-started)** - How Claude-Mem works automatically
 - **[Search Tools](https://docs.claude-mem.ai/usage/search-tools)** - Query your project history with natural language
-- **[Cloud Sync](https://docs.claude-mem.ai/cloud-sync)** - Back up your memory to cmem.ai — no daemon, the worker syncs on write
-  - Already on CMEM Pro (paid, trial or complimentary) or a TeamBrain seat, but this computer has no Pro settings yet? Choose Cloud Sync in setup: it connects through your plan and keeps your current memory provider.
 
 ### Best Practices
 
@@ -497,7 +470,7 @@ open/commercial boundary.
 
 ---
 
-**Built with Claude Agent SDK** | **Works with Claude Code, Codex, Cursor, OpenCode and more** | **Made with TypeScript**
+**Built with Claude Agent SDK** | **Works with Claude Code, Codex, OpenCode and more** | **Made with TypeScript**
 
 ---
 

@@ -5,25 +5,24 @@
 // area under it and its state at the right, the whole row the link to it, 50 at a time. The tab, the area, the closed
 // choice and the words are in the address (`?status=`, `?area=`, `?closed=1`, `?q=`; store/slices/view-slice.ts), so
 // Back brings them back. By agent (`?by=agent`) puts the same requests under each agent (live/agent-board.ts), the
-// requests no agent is recorded for in a group of their own and the agents with nothing here folded. With Team view
-// on, the list is the Team board's columns. A focus area's page lists its requests with the same rows and sorts
+// requests no agent is recorded for in a group of their own and the agents with nothing here folded. A focus area's
+// page lists its requests with the same rows and sorts
 // (pages/focus-area.tsx).
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronRightIcon, ExternalLinkIcon, InboxIcon, ListIcon, PlusIcon, TriangleAlertIcon, UsersIcon } from 'lucide-react'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ChevronRightIcon, InboxIcon, ListIcon, UsersIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleFoldTrigger, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription } from '@/components/ui/empty'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { LocalTime, NeedsYouPill, RecordedTime, SourceReadAlert, StateMark, type Translate } from '@/components/bits'
+import { LocalTime, RecordedTime, SourceReadAlert, StateMark, type Translate } from '@/components/bits'
 import { AgentMark } from '@/components/brand'
 import { focusViewHeading, useHeadingTakesFocusWhenLayoutChanges } from '@/components/app-shell'
 import { ErrorDetails } from '@/components/error-details'
 import { FilterChoice, FindBox, LeadLine, PageTab, PageTabs, RequestFilter } from '@/components/page-controls'
 import { PANEL_SURFACE_CLASS_NAME, PANEL_TITLE_CLASS_NAME } from '@/components/panel'
-import { PagedList, RequestGroups, RequestListRow, RequestRow, ShowMoreRows } from '@/components/request-rows'
+import { PagedList, RequestListRow, ShowMoreRows } from '@/components/request-rows'
 import { RequestReadErrors } from '@/components/request-read-errors'
 import { agentOwnRoleWords, deviceName } from '@/lib/agent-words'
 import { interpolate, t, useI18n } from '@/lib/i18n'
@@ -32,15 +31,14 @@ import { placeLinkPress, useRequestHref, useRequestsHref } from '@/lib/place-lin
 import type { RequestsTab } from '@/lib/requests-heading'
 import { cn } from '@/lib/utils'
 import { Req } from '@/spec/req'
-import { byAttention, isSubagent, needsYou, startedTimestamp, type Agent as WorkAgent, type LiveState, type Request } from '@/data'
+import { byAttention, isSubagent, startedTimestamp, type Agent as WorkAgent, type LiveState, type Request } from '@/data'
 import { agentBoard, countAgentsWithSubagents, type AgentEntry } from '@/live/agent-board'
 import { CARD_GROUPS, underStatus, type CardGroupId } from '@/live/card-groups'
 import { matchesWords } from '@/live/find-work'
 import { NOT_SORTED_AREA, requestsAreaChoices, requestsAreaOf, type RequestsArea } from '@/live/requests-areas'
 import { focusAreaPlaceWords } from '@/live/to-focus-model'
 import { THIS_COMPUTER, UNRECORDED_AGENT } from '@/live/to-work-model'
-import { type WorkSort, deviceById, useStore, useWorkModel, useWorkspace } from '@/store'
-import { TEAMBRAIN_START_URL } from '../../../viewer/constants/promo'
+import { type WorkSort, deviceById, useStore, useWorkModel } from '@/store'
 
 type SortKey = WorkSort
 
@@ -319,68 +317,6 @@ export function ByAgentView({ requests, words = '', empty, onOpen }: { requests:
   )
 }
 
-// ---------- Team view ----------
-
-/**
- * How many columns the Team board has from 768px (md:grid-cols-3): the review found one person using one of the three
- * (c-work-team-board), so the others are dashed places for teammates.
- */
-const TEAM_COLUMNS = 3
-
-/**
- * TeamBrain on the same GUI: one column per person, with collisions called out (§9). Each column follows G4: what needs
- * you and what is working as rows with their next step, Idle and Shipped folded to one line each, 50 rows at a time.
- * Each row shows its whole title on a line of its own and prints its agent's tool name beside the mark, as HEAD's Team
- * cards did (rule 2: nothing removed; a column is 202px wide at 768px, too narrow to share the title's line).
- * With only you on the board, one line says so, what the layout is for and how a teammate joins (the words of
- * docs/public/usage/teambrain.mdx), and the board's other columns are dashed places for teammates (c-work-team-board).
- */
-export function TeamBoard({ requests, grouped, onOpen }: { requests: Request[]; grouped: boolean; onOpen: (request: Request) => void }) {
-  const { sourceKind, people } = useWorkModel()
-  return (
-    <Req ids={['R9.2', 'R9.1', 'R9.3']}>
-      <div className="space-y-4">
-        {sourceKind === 'sample' && (
-          <Alert className="border-attention-border bg-attention text-attention-foreground">
-            <TriangleAlertIcon />
-            <AlertTitle>{t("Possible collision (sample)")}</AlertTitle>
-            <AlertDescription className="text-attention-foreground">{t("Alex and Priya both have agents changing the price forecast page.")}</AlertDescription>
-          </Alert>
-        )}
-        {people.length === 1 && (
-          <div data-team-note="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-control-edge/55 bg-card/60 px-4 py-2.5 text-sm">
-            <UsersIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            <p className="min-w-0 flex-1">{t('You are the only person here. Each person gets a column, and team owners can invite people from the cloud workspace.')}</p>
-            <Button asChild variant="outline" size="sm"><a href={TEAMBRAIN_START_URL} target="_blank" rel="noreferrer">{t('Start team plan')}<ExternalLinkIcon aria-hidden="true" /></a></Button>
-          </div>
-        )}
-        <div className="grid items-start gap-4 md:grid-cols-3">
-          {people.map((person) => {
-            const asked = requests.filter((request) => request.askedBy === person)
-            return (
-              <section key={person} aria-label={person} data-team-column={person} className="min-w-0 space-y-2 rounded-xl border bg-card/60 p-2 shadow-panel">
-                <div className="flex flex-wrap items-center gap-2 px-2 pt-1">
-                  <h3 className="section-label">{person}</h3>
-                  <span className="text-xs text-muted-foreground mono-number">{asked.length}</span>
-                  <NeedsYouPill count={asked.filter(needsYou).length} />
-                </div>
-                {asked.length > 0
-                  ? <RequestGroups requests={asked} grouped={grouped} heading="h4" renderRow={(request) => <RequestRow request={request} onOpen={onOpen} showAgentName titleOnItsOwnLine />} />
-                  : <p className="px-2 pb-2 text-sm text-muted-foreground">{t('Nothing here')}</p>}
-              </section>
-            )
-          })}
-          {Array.from({ length: Math.max(0, TEAM_COLUMNS - people.length) }, (_, place) => (
-            <div key={place} data-team-place="" className="hidden min-h-40 items-start gap-2 rounded-xl border border-dashed border-control-edge p-4 text-sm text-muted-foreground md:flex">
-              <PlusIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{t('When a teammate joins, their requests show here.')}
-            </div>
-          ))}
-        </div>
-      </div>
-    </Req>
-  )
-}
-
 // ---------- Requests' rows ----------
 
 /** Requests as rows, 50 at a time. */
@@ -468,9 +404,9 @@ function RequestsEmpty({ words = null }: { words?: string | null }) {
 
 /**
  * The list (Codex's `requests`, `requests-working`, `requests-idle`): how many requests the tab holds, the find box,
- * Filter and sort and By agent, the status tabs, the requests that could not be read, then the rows (with Team view
- * on, the Team board's columns). The tab, the area, the closed choice and the words are the address's
- * (store/slices/view-slice.ts), so they stay while a request is open over the page, and Back brings them back.
+ * Filter and sort and By agent, the status tabs, the requests that could not be read, then the rows. The tab, the
+ * area, the closed choice and the words are the address's (store/slices/view-slice.ts), so they stay while a
+ * request is open over the page, and Back brings them back.
  */
 function RequestsList() {
   const { t } = useI18n()
@@ -480,7 +416,6 @@ function RequestsList() {
   const closed = useStore((state) => state.view.requestsClosed)
   const words = useStore((state) => state.view.requestsWords) ?? ''
   const sort = useStore((state) => state.view.sort)
-  const { team } = useWorkspace()
   const openRequestPage = useStore((state) => state.openRequestPage)
   const byAgentHref = useRequestsHref({ by: 'agent' })
   const areaOf = useMemo(() => requestsAreaOf(focusAreas), [focusAreas])
@@ -518,10 +453,9 @@ function RequestsList() {
         <RequestReadErrors readErrors={requestReadErrors} onAllDismissed={() => focusViewHeading()} />
         {/* Every paged list starts on its first page again when the tab, the words, a choice or the sort changes. */}
         <PagingResetContext.Provider value={JSON.stringify([status, words, area, closed, sort])}>
-          <div data-board-view={team ? 'team' : 'list'}>
+          <div data-board-view="list">
             {shown.length === 0 ? <RequestsEmpty words={searching ? words.trim() : null} />
-              : team ? <TeamBoard requests={shown} grouped={status === null && sort === 'attention' && !searching} onOpen={openRequestPage} />
-                : <RequestListRows requests={shown} onOpen={openRequestPage} />}
+              : <RequestListRows requests={shown} onOpen={openRequestPage} />}
           </div>
         </PagingResetContext.Provider>
         <p role="status" data-requests-heard="" className="sr-only">{heard}</p>

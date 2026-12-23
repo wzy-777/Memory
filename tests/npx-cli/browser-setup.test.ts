@@ -141,22 +141,6 @@ describe('runBrowserSetup', () => {
     expect(applied).toBe(status === 'installing');
     expect(worker.stages).toEqual(['home-ready']);
   });
-  it('handles a checkout watcher failure immediately, then preserves paid credentials and reports before rejecting', () => {
-    const child = Bun.spawnSync([process.execPath, fileURLToPath(new URL('../fixtures/browser-setup-watcher-failure.ts', import.meta.url))], {
-      stdout: 'pipe', stderr: 'pipe',
-    });
-    expect(child.exitCode).toBe(0);
-    const result = JSON.parse(child.stdout.toString());
-    expect(result.whileCheckoutOpen.unhandled).toEqual([]);
-    expect(result.whileCheckoutOpen.setupSettled).toBe(false);
-    expect(result.whileCheckoutOpen.credentialsPersisted).toBe(false);
-    expect(result.whileCheckoutOpen.warnings).toHaveLength(1);
-    expect(result.whileCheckoutOpen.warnings[0]).toContain('Checkout status service is unavailable.');
-    expect(result.credentialsPersisted).toBe(true);
-    expect(result.reports.at(-1)).toBe('paid');
-    expect(result.error).toContain('Checkout status service is unavailable.');
-  });
-
   for (const status of [403, 503]) {
     it(`surfaces the worker's setup-state error on HTTP ${status}`, async () => {
       await expect(runBrowserSetup({
@@ -242,16 +226,12 @@ describe('settingsChangesNeedingRestart', () => {
     // What useSubscriptionAuth() writes (buildAnthropicMaxLocalSettings): the scenario (b) settings file.
     const atHome = JSON.stringify({
       CLAUDE_MEM_WORKER_PORT: '37896', CLAUDE_MEM_RUNTIME: 'worker', CLAUDE_MEM_PROVIDER: 'claude', CLAUDE_MEM_CLAUDE_AUTH_METHOD: 'subscription',
-      CLAUDE_MEM_MODEL: 'claude-sonnet-5', CLAUDE_MEM_CLOUD_SYNC_TOKEN: '', CLAUDE_MEM_CLOUD_SYNC_USER_ID: '', CLAUDE_MEM_CLOUD_SYNC_HUB_URL: '',
-      CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID: '', CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME: '', CLAUDE_MEM_PRO_MEMORY_KEY: '', CLAUDE_MEM_PRO_MEMORY_BASE_URL: '', CLAUDE_MEM_PRO_MEMORY_MODEL: '',
+      CLAUDE_MEM_MODEL: 'claude-sonnet-5',
+  CLAUDE_MEM_PRO_MEMORY_KEY: '', CLAUDE_MEM_PRO_MEMORY_BASE_URL: '', CLAUDE_MEM_PRO_MEMORY_MODEL: '',
     });
     expect(settingsChangesNeedingRestart(before, atHome)).toEqual([]);
-    expect(settingsChangesNeedingRestart('', JSON.stringify({ CLAUDE_MEM_PROVIDER: 'claude', CLAUDE_MEM_CLOUD_SYNC_DEVICE_NAME: '' }))).toEqual([]);
+    expect(settingsChangesNeedingRestart('', JSON.stringify({ CLAUDE_MEM_PROVIDER: 'claude' }))).toEqual([]);
     expect(settingsChangesNeedingRestart(before, before)).toEqual([]);
-  });
-  it('turning cloud sync on (On The Go paid) needs a restart: the worker sets up sync only at boot', () => {
-    const paid = JSON.stringify({ CLAUDE_MEM_WORKER_PORT: '37896', CLAUDE_MEM_CLOUD_SYNC_TOKEN: 't', CLAUDE_MEM_CLOUD_SYNC_USER_ID: 'u', CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://cmem.ai/api/sync' });
-    expect(settingsChangesNeedingRestart(before, paid)).toEqual(['CLAUDE_MEM_CLOUD_SYNC_HUB_URL', 'CLAUDE_MEM_CLOUD_SYNC_TOKEN', 'CLAUDE_MEM_CLOUD_SYNC_USER_ID']);
   });
   it('any other setting the worker reads at boot needs a restart', () => {
     expect(settingsChangesNeedingRestart(before, JSON.stringify({ CLAUDE_MEM_WORKER_PORT: '37896', CLAUDE_MEM_RUNTIME: 'worker', CLAUDE_MEM_SEARCH_BY_MEANING: 'false' }))).toEqual(['CLAUDE_MEM_SEARCH_BY_MEANING']);
@@ -292,7 +272,7 @@ describe('waitForBackgroundWorkToFinish', () => {
     expect(sleeps).toBe(3);
     expect(said).toEqual([
       'Setup is complete. The worker restarts to apply your settings once it finishes reading your goals, work and rules; that work keeps going until then.',
-      'Setup is complete. The worker restarts to apply your settings once it finishes reading your goals, work and rules and bringing your memory to CMEM; that work keeps going until then.',
+      'Setup is complete. The worker restarts to apply your settings once it finishes reading your goals, work and rules and importing history; that work keeps going until then.',
     ]);
   });
   it('ends at once when the worker confirms nothing runs', async () => {

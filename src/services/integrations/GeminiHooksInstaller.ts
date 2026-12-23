@@ -22,11 +22,10 @@ export function geminiSettingsPath(environment: NodeJS.ProcessEnv = process.env)
 
 /**
  * Hooks older releases wrote into this same file: the Gemini CLI integration
- * removed in 26fe40a6c (`hook gemini-cli <event>`) and Antigravity installs
- * before #4057 (`hook antigravity-cli <event>`). Gemini CLI still runs them, so
- * leaving them next to the new hooks would capture every tool call twice.
+ * removed in 26fe40a6c (`hook gemini-cli <event>`). Gemini CLI still runs them,
+ * so leaving them next to the new hooks would capture every tool call twice.
  */
-const LEGACY_COMMAND = /^"[^"\n]+" "[^"\n]+worker-service\.cjs" hook (gemini-cli|antigravity-cli) [a-z-]+$/;
+const LEGACY_COMMAND = /^"[^"\n]+" "[^"\n]+worker-service\.cjs" hook gemini-cli [a-z-]+$/;
 
 export function isLegacyClaudeMemHook(command: Command): boolean {
   return typeof command?.command === 'string' && LEGACY_COMMAND.test(command.command);

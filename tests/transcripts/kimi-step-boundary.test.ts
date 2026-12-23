@@ -219,7 +219,7 @@ describe('Kimi transcript step boundaries', () => {
     expect(extractLastMessageFromJsonl(trailingWhitespacePart, 'assistant', false)).toBe('Real text   ');
   });
 
-  it('leaves non-Kimi transcripts unchanged (Claude Code, Cursor, Antigravity)', () => {
+  it('leaves non-Kimi transcripts unchanged (Claude Code)', () => {
     const claude = [
       JSON.stringify({
         type: 'assistant',
@@ -243,24 +243,5 @@ describe('Kimi transcript step boundaries', () => {
       model: 'claude-opus-4-1',
     });
 
-    const cursor = [
-      JSON.stringify({ role: 'assistant', message: { content: [{ type: 'text', text: 'Cursor answer' }] } }),
-      JSON.stringify({ role: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'ls' } }] } }),
-    ].join('\n');
-
-    expect(extractLastMessageFromJsonl(cursor, 'assistant', false)).toBe('Cursor answer');
-
-    const antigravity = [
-      JSON.stringify({ type: 'USER_INPUT', content: 'Check status' }),
-      JSON.stringify({ type: 'PLANNER_RESPONSE', model: 'gemini-2.5-pro', content: 'Antigravity answer' }),
-      JSON.stringify({ type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'read_file', args: { Path: 'a.ts' } }] }),
-    ].join('\n') + '\n';
-
-    expect(extractLastMessageFromJsonl(antigravity, 'assistant', false)).toBe('Antigravity answer');
-    writeFileSync(wirePath, antigravity);
-    expect(extractLastAssistantTurn(wirePath, false, { initialBytes: 64, maxChunkBytes: 96 })).toEqual({
-      text: 'Antigravity answer',
-      model: 'gemini-2.5-pro',
-    });
   });
 });

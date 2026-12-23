@@ -8,7 +8,6 @@ import { stripMemoryTags } from '../../../utils/tag-stripping.js';
 import { isProjectExcluded } from '../../../utils/project-filter.js';
 import { shouldSkipAgentObservation } from '../../../shared/should-skip-agent-observation.js';
 import { isToolSkipped } from '../../../shared/is-tool-skipped.js';
-import { teamAppGate } from '../../teambrain/team-app-gate.js';
 import { isShellCommandSkipped } from '../../../shared/shell-command-skip.js';
 import { GSTACK_MODE_ID, isGstackCommand, isGstackModeId } from '../../../shared/gstack-detection.js';
 import { ModeManager } from '../../domain/ModeManager.js';
@@ -65,12 +64,6 @@ const KIMI_BOOKKEEPING_TOOLS = new Set([
   'CronCreate',
   'CronList',
   'CronDelete',
-]);
-
-// Hermes keeps native names in its source evidence. Match their capabilities
-// against the common capture filters without rewriting that evidence.
-const HERMES_FILTER_TOOL_NAMES = new Map([
-  ['terminal', 'Bash'], ['read_file', 'Read'], ['write_file', 'Write'], ['patch', 'Edit'],
 ]);
 
 export function setIngestContext(next: IngestContext): void {
@@ -216,10 +209,7 @@ export async function ingestObservation(payload: ObservationPayload, handoff: In
     } catch { /* A telemetry lookup must not turn a skipped tool into an error. */ }
   }
 
-  const filterToolName = platformSource === 'hermes'
-    ? HERMES_FILTER_TOOL_NAMES.get(payload.toolName) ?? payload.toolName : payload.toolName;
-  if (isToolSkipped(payload.toolName, settings.CLAUDE_MEM_SKIP_TOOLS, payload.nativeToolName)
-    || isToolSkipped(filterToolName, settings.CLAUDE_MEM_SKIP_TOOLS)) {
+  if (isToolSkipped(payload.toolName, settings.CLAUDE_MEM_SKIP_TOOLS, payload.nativeToolName)) {
     if (payload.toolName === 'Skill') {
       const { skill_id, skill_source } = classifySkillId(
         skillNameFromToolInput(payload.toolName, payload.toolInput),
@@ -237,7 +227,7 @@ export async function ingestObservation(payload: ObservationPayload, handoff: In
     return { ok: true, status: 'skipped', reason: 'tool_excluded' };
   }
 
-  if (isShellCommandSkipped(filterToolName, payload.toolInput, settings)) {
+  if (isShellCommandSkipped(payload.toolName, payload.toolInput, settings)) {
     return { ok: true, status: 'skipped', reason: 'bash_pattern_excluded' };
   }
 
@@ -250,14 +240,7 @@ export async function ingestObservation(payload: ObservationPayload, handoff: In
     return { ok: true, status: 'skipped', reason: agentSkip.reason };
   }
 
-  // TeamBrain shares whole folders, so an app the person did not include is
-  // not saved in a shared one: no tool_uses row, no media, no observation.
-  const teamAppHold = await teamAppGate(payload.mcpToolName ?? payload.toolName, platformSource, project, settings);
-  if (teamAppHold) {
-    return { ok: true, status: 'skipped', reason: `team_app_${teamAppHold}` };
-  }
-
-  if (isSessionMemoryFileCall(filterToolName, payload.toolInput, platformSource)) {
+  if (isSessionMemoryFileCall(payload.toolName, payload.toolInput)) {
     return { ok: true, status: 'skipped', reason: 'session_memory_meta' };
   }
 
@@ -440,7 +423,7 @@ export async function ingestObservation(payload: ObservationPayload, handoff: In
     prompt_number: promptNumber,
     userRequest: privacy.prompt,
     cwd: cwd || (() => {
-      // A host with no checkout (ODS, other HTTP hosts) names its project at
+      // A host with no checkout (other HTTP hosts) names its project at
       // session init and never sends a cwd; that is expected. Without a
       // project from init, a missing cwd is a capture fault.
       const sessionProject = store.getSessionById(sessionDbId)?.project;
@@ -467,7 +450,7 @@ export async function ingestObservation(payload: ObservationPayload, handoff: In
   // picked a mode. Synchronous, so a running generator ends at the boundary
   // before this very command and the fresh one observes it in GStack mode.
   // A global mode that already records GStack (gstack, gstack--chill, ...) is kept.
-  if (isGstackCommand(filterToolName, payload.toolInput) && !isGstackModeId(ModeManager.getInstance().getActiveModeId())) {
+  if (isGstackCommand(payload.toolName, payload.toolInput) && !isGstackModeId(ModeManager.getInstance().getActiveModeId())) {
     sessionManager.setSessionMode(sessionDbId, GSTACK_MODE_ID, 'gstack');
   }
 

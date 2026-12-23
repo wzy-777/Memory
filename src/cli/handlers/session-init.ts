@@ -17,10 +17,8 @@ import { HOOK_EXIT_CODES, HOOK_TIMEOUTS } from '../../shared/hook-constants.js';
 import { shouldTrackProject as defaultShouldTrackProject } from '../../shared/should-track-project.js';
 import { loadFromFileOnce as defaultLoadFromFileOnce } from '../../shared/hook-settings.js';
 import { normalizePlatformSource } from '../../shared/platform-source.js';
-import { teamAppNotice } from '../../shared/team-app-notice.js';
 import { observerConfigDirForHook } from '../../shared/observer-account.js';
 import { referencesPastConversation, SEMANTIC_CONTEXT_MIN_QUERY_CHARS } from '../../shared/semantic-context.js';
-import { ruleFiles } from '../../services/context/RuleFileMatcher.js';
 import { parseRulesInjectMode } from '../../shared/rules-inject-mode.js';
 import { hostLoadsSavedRules, isQwenCodeHookEvent } from '../claude-code-host.js';
 import { workStatePlatform } from '../../shared/work-state-telemetry.js';
@@ -40,7 +38,6 @@ interface SessionInitResponse {
   skipped?: boolean;
   reason?: string;
   contextInjected?: boolean;
-  teamAppAsks?: string[];
 }
 
 interface SemanticContextResponse {
@@ -117,8 +114,6 @@ export function recordSessionPrompt(input: NormalizedHookInput): Promise<HookRes
   return sessionInit.run(input, true);
 }
 
-const PRIVATE_TAG = /<private\b/i;
-
 
 /** What /api/context/rules matches saved rules against. */
 interface SavedRulesQuery {
@@ -169,25 +164,6 @@ async function fetchMatchingRules(query: SavedRulesQuery, platformSource: string
     });
     return '';
   }
-}
-
-/**
- * The saved rules for files an Antigravity tool step just read, sent beside the
- * file history. Only the paths are matched: a PreInvocation can also carry the
- * previous prompt and model output, and neither belongs in a file match.
- */
-export async function savedRulesForFiles(input: NormalizedHookInput, filePaths: string[], reserveChars: number): Promise<string> {
-  if (parseRulesInjectMode(dependencies.loadFromFileOnce().CLAUDE_MEM_RULES_INJECT_MODE) !== 'smart') return '';
-  const { sessionId, cwd, prompt } = input;
-  if (!sessionId || !cwd || input.agentId || !dependencies.shouldTrackProject(cwd)) return '';
-  if (dependencies.resolveRuntimeContext().runtime === 'server') return '';
-  if (prompt && (PRIVATE_TAG.test(prompt) || isInternalProtocolPayload(prompt))) return '';
-  // A path outside the checkout matches no rule, so it is not sent at all.
-  const root = getProjectContextWithRoot(cwd).repoRoot ?? cwd;
-  const files = filePaths.filter(file => !PRIVATE_TAG.test(file) && ruleFiles('', { files: [file], cwd, repoRoot: root }).length > 0);
-  if (files.length === 0) return '';
-  return fetchMatchingRules({ files, cwd, sessionId, reserveChars }, normalizePlatformSource(input.platform),
-    Date.now(), dependencies.getSessionInitRequestTimeoutMs());
 }
 
 const sessionInit = {
@@ -288,10 +264,9 @@ const sessionInit = {
     const platformSource = normalizePlatformSource(input.platform);
     const settings = dependencies.loadFromFileOnce();
     const observerClaudeConfigDir = observerConfigDirForHook(settings);
-    const privateAntigravityTurn = platformSource === 'antigravity-cli' && PRIVATE_TAG.test(prompt);
     const mode = String(settings.CLAUDE_MEM_SEMANTIC_INJECT).toLowerCase();
-    const autoRecall = mode === 'auto' && !requireRecordedPrompt && input.platform !== 'windsurf';
-    const semanticQuery = !privateAntigravityTurn && (mode === 'true' || autoRecall)
+    const autoRecall = mode === 'auto' && !requireRecordedPrompt;
+    const semanticQuery = (mode === 'true' || autoRecall)
       ? stripMemoryTags(prompt) : '';
     const semanticInject = semanticQuery.length >= SEMANTIC_CONTEXT_MIN_QUERY_CHARS
       && semanticQuery !== '[media prompt]' && (!autoRecall || referencesPastConversation(semanticQuery));
@@ -479,8 +454,8 @@ const sessionInit = {
     }
 
     // The transcript watcher records prompts without showing anything to a
-    // model, and Windsurf's hook cannot, so neither may use up the session's rules.
-    if (!privateAntigravityTurn && !requireRecordedPrompt && input.platform !== 'windsurf' && prompt !== '[media prompt]'
+    // model, so it may not use up the session's rules.
+    if (!requireRecordedPrompt && prompt !== '[media prompt]'
         && parseRulesInjectMode(settings.CLAUDE_MEM_RULES_INJECT_MODE) === 'smart' && !hostLoadsSavedRules(input, dependencies.readHookEnvironment())) {
       const rules = await fetchMatchingRules({
         q: stripMemoryTags(prompt),
@@ -496,11 +471,9 @@ const sessionInit = {
       sessionId: sessionDbId
     });
 
-    const asks = Array.isArray(initResult.teamAppAsks) ? initResult.teamAppAsks : [];
     return {
       continue: true,
       suppressOutput: true,
-      ...(asks.length > 0 ? { systemMessage: teamAppNotice(asks, project, getWorkerPort()) } : {}),
       ...(additionalContext ? { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } } : {}),
     };
   }

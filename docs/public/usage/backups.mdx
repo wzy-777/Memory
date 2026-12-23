@@ -15,11 +15,6 @@ on a read-only connection, which writes a compacted, consistent copy without
 pausing anything. Each snapshot is one standalone database file, checked with
 `PRAGMA quick_check` before it is kept.
 
-<Note>
-Cloud sync and backups solve different problems. **Cloud sync** replicates
-individual memories across your devices as you work. **Backups** are whole
-database snapshots you can roll back to.
-</Note>
 
 ## Enable snapshots
 
@@ -71,12 +66,7 @@ The swap is crash-safe: at every step the database on disk is either the old
 one or the restored one, each complete. New memories written after a restore
 never reuse an id from the database it replaced.
 
-<Note>
-With cloud sync on, the restored database resumes syncing from the position
-saved in the snapshot, so it can pull back changes that reached the cloud
-after the snapshot was taken. Restore is for recovering a damaged or lost
-local database, not for undoing synced changes.
-</Note>
+
 
 ## Settings
 

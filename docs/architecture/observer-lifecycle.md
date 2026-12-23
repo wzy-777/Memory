@@ -111,8 +111,6 @@ no prior age/count cap, quota preservation, and a periodic cooldown sweep.
 
 ## Other queues are different contracts
 
-- `sync_outbox` and the Cloud Sync user queue deliver already-saved records.
-  They are not local observer inference backlog and remain intact.
 - `tool_uses`, original transcripts, media evidence, and saved observations
   preserve source/result data. They must not trigger automatic paid backfill.
 - `src/server/jobs/ServerJobQueue.ts` is the separately selected server runtime

@@ -33,8 +33,6 @@ function runInstaller(missingKey: boolean) {
       '.claude-plugin/marketplace.json': JSON.stringify({ plugins: [{ name: 'claude-mem', source: './plugin' }, { name: 'cmem-pro', source: './cowork' }] }),
       'plugin/.claude-plugin/plugin.json': '{"name":"claude-mem","version":"0.0.0-test"}',
       'plugin/package.json': '{"name":"claude-mem-plugin","version":"0.0.0-test"}',
-      'omp/hooks/claude-mem.ts': 'omp fixture',
-      'hermes/provider.py': 'hermes fixture',
     };
     for (const [file, content] of Object.entries(files)) writeFixture(source, file, content);
     writeFixture(root, 'data/settings.json', JSON.stringify({ env: { CLAUDE_MEM_WORKER_AUTOSTART: 'false' } }));
@@ -116,15 +114,16 @@ describe('non-TTY installer', () => {
     expect(marker).toBeGreaterThan(dependencies);
     expect(result.files['.agents/plugins/marketplace.json']).toBe('{"name":"codex-fixture"}');
     expect(result.files['.codex-plugin/plugin.json']).toBe('{"name":"codex-root-fixture"}');
-    expect(result.files['omp/hooks/claude-mem.ts']).toBe('omp fixture');
-    expect(result.files['hermes/provider.py']).toBe('hermes fixture');
     expect(JSON.parse(result.files['.claude-plugin/marketplace.json']!)).toEqual({ plugins: [{ name: 'claude-mem', source: './plugin' }] });
   });
 
-  it('ships OMP and Hermes sources', () => {
+  it('ships without removed platform integrations', () => {
     const { files } = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
-    expect(files).toContain('omp');
-    expect(files).toContain('hermes');
+    expect(files).not.toContain('omp');
+    expect(files.filter((entry: string) => entry.startsWith('ods/'))).toEqual([]);
+    expect(files).not.toContain('hermes');
+    expect(files).not.toContain('openclaw');
+    expect(files).not.toContain('pi');
     expect(files).toContain('plugin/.claude-plugin');
   });
 });

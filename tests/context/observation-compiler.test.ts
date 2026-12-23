@@ -187,19 +187,17 @@ describe('manual notes at SessionStart', () => {
       expect(rendered.stats?.observation_count).toBe(1);
 
       save('Claude note');
-      save('Antigravity note', 'agy');
-      save('Overridden note', 'codex', { platformSource: 'Cursor CLI' });
+      save('Overridden note', 'codex', { platformSource: 'custom-source' });
       save('Other project', 'codex', undefined, 'elsewhere');
       const titles = (source?: string) => queryObservationsMulti(store, ['notes'], cfg, source).map(row => row.title).sort();
       expect(titles('codex')).toEqual(['Codex note']);
       expect(titles('claude')).toEqual(['Claude note']);
-      expect(titles('antigravity-cli')).toEqual(['Antigravity note']);
-      expect(titles('cursor')).toEqual(['Overridden note']);
-      expect(titles()).toEqual(['Antigravity note', 'Claude note', 'Codex note', 'Overridden note']);
+      expect(titles('custom-source')).toEqual(['Overridden note']);
+      expect(titles()).toEqual(['Claude note', 'Codex note', 'Overridden note']);
       const metadataFor = (title: string) => JSON.parse((store.db.query('SELECT metadata FROM observations WHERE title = ?')
         .get(title) as { metadata: string }).metadata);
       expect(metadataFor('Codex note')).toEqual({ origin: 'review', platformSource: 'codex' });
-      expect(metadataFor('Overridden note')).toEqual({ platformSource: 'Cursor CLI' });
+      expect(metadataFor('Overridden note')).toEqual({ platformSource: 'custom-source' });
 
       const hidden = 'a'.repeat(40);
       store.db.run('UPDATE observations SET commit_sha = ? WHERE id = ?', [hidden, note.id]);

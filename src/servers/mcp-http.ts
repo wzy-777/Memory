@@ -11,7 +11,7 @@
 // Where a session's working directory comes from, highest priority first:
 //   1. the `X-Claude-Mem-Cwd` request header (Claude Code: `${CLAUDE_PROJECT_DIR}`),
 //   2. the MCP `roots/list` answer of the client (opencode answers with the project),
-//   3. `PWD` only when process.cwd() is inside this plugin root (Antigravity may launch there),
+//   3. `PWD` only when process.cwd() is inside this plugin root (a host may launch there),
 //   4. the server process' own cwd.
 //
 // Trust model for that directory: it becomes the sandbox root of smart_outline,

@@ -41,16 +41,6 @@ function harnessSetting(dataDir = dataDirectory()): (key: string, fallback: stri
   };
 }
 
-export function readHarnessBooleanSetting(key: string, fallback = false): boolean {
-  const envVal = process.env[key];
-  if (envVal === 'true') return true;
-  if (envVal === 'false') return false;
-  const saved = readHarnessSettingsFile(dataDirectory())[key];
-  if (saved === true || saved === 'true') return true;
-  if (saved === false || saved === 'false') return false;
-  return fallback;
-}
-
 /** This machine's worker by CLAUDE_MEM_WORKER_HOST and _PORT, as the worker binds it. */
 function resolveHarnessHostPortOrigin(): string {
   const dataDir = dataDirectory();
@@ -95,7 +85,7 @@ export function resolveHarnessLocalWriterConnection(dataDir: string): { baseUrl:
 }
 
 /**
- * Where Pi and DSH reach the worker: CLAUDE_MEM_WORKER_URL when it is set, as for the hooks
+ * Where native harness clients reach the worker: CLAUDE_MEM_WORKER_URL when it is set, as for the hooks
  * (worker-utils getWorkerBaseUrl), otherwise host and port. Deriving host and port when a URL
  * is set would downgrade an https remote worker to http (#6390). An invalid URL throws
  * instead of falling back, as it does for the hooks.
@@ -173,7 +163,7 @@ export function startHarnessWorker(): Promise<void> {
   return starting;
 }
 
-/** A bounded client shared by the native Pi extension and DSH plugin. */
+/** A bounded client for the native DSH plugin. */
 export function createHarnessWorkerClient({ startIfNeeded = true }: { startIfNeeded?: boolean } = {}) {
   let baseUrl = resolveHarnessWorkerUrl();
   let contextTimeoutMs = resolveHarnessContextTimeoutMs();

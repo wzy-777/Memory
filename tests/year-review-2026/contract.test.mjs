@@ -58,7 +58,7 @@ test('empty history stays empty, with no nickname, no streak and no implied annu
   expect(x.scope.local).toBe(0);
   expect(JSON.stringify(x)).not.toMatch(/tokens|savings|percentile|recalls|rank/i);
 });
-test('opening or replaying the review cannot create a first memory or a Cloud Sync offer', () => {
+test('opening or replaying the review cannot create a first memory or offer cloud sync', () => {
   const review = build(
     (add) => {
       add({ prompt: '/2026' });
@@ -67,11 +67,10 @@ test('opening or replaying the review cannot create a first memory or a Cloud Sy
       add({ prompt: ' /claude-mem:2026 --with-titles ' });
     },
     now,
-    { cloud: 'offer' },
   );
   expect(review.scope).toMatchObject({ local: 4, recap: 4, included: 0 });
   for (const view of Object.values(review.views)) expect(view.total).toBe(0);
-  expect(review.cloud).toBe('none');
+  expect('cloud' in review).toBe(false);
 });
 test('only exact recap turns are excluded, even with several observations and later work in the same session', () => {
   const work = (add) => {

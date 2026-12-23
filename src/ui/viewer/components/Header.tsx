@@ -7,14 +7,13 @@ import { useAppearance } from '../hooks/useAppearance';
 import { APPEARANCE_WORDS, PALETTE_THEMES, THEME_PRESETS, THEME_PRESET_LABELS } from '../../theme-appearance';
 import { useSpinningFavicon } from '../hooks/useSpinningFavicon';
 import { formatStarCount, useGitHubStars } from '../hooks/useGitHubStars';
-import { PRO_TRIAL_PITCH, PRO_TRIAL_SHORT, PRO_TRIAL_URL, TEAMBRAIN_PITCH, TEAMBRAIN_START_URL } from '../constants/promo';
 import { formatCount } from '../utils/formatters';
 import { logsHash, settingsHash } from '../utils/memory-route';
 import { BrandMark } from './BrandMark';
 import { MenuButton, MenuGroup, MenuItem, MenuLink, MenuRadioItem, MenuSeparator } from './MenuButton';
 import {
   BookIcon, BookMarkedIcon, DiscordIcon, GalleryVerticalEndIcon, GearIcon, GlobeIcon, HelpIcon, HouseIcon, LayersIcon,
-  LibraryIcon, ListChecksIcon, MoreHorizontalIcon, SearchIcon, SparkleIcon, StarIcon, TerminalIcon, UsersIcon, XLogoIcon,
+  LibraryIcon, ListChecksIcon, MoreHorizontalIcon, SearchIcon, StarIcon, TerminalIcon, XLogoIcon,
 } from './icons';
 
 /** Each place's mark in the phone's bottom bar: My Work's own (src/ui/my-work/src/components/app-bar.tsx PLACE_ICON). */
@@ -140,15 +139,11 @@ interface HeaderProps {
   onNavigate: (hash: string) => void;
   /** "Show welcome card": the welcome panel above the timeline comes back. */
   onShowHelp?: () => void;
-  /** Show the TeamBrain link: settings have loaded and this install is in no team. */
-  showTeamBrainLink?: boolean;
-  /** The timeline supplies its own dismissible Cloud Sync offer, so the menu leaves its trial link out there. */
-  showProTrialLink?: boolean;
 }
 
 /**
- * Memory's bar (BarFrame) with its "…" menu: Settings, Memory logs, Show welcome card, the trial link, Documentation and
- * the community links, the theme, the language and TeamBrain. The sync state is on My Work's Machine and sync page.
+ * Memory's bar (BarFrame) with its "…" menu: Settings, Memory logs, Show welcome card, Documentation, the community
+ * links, the theme and the language.
  */
 export function Header({
   isProcessing,
@@ -156,8 +151,6 @@ export function Header({
   onThemeChange,
   onNavigate,
   onShowHelp,
-  showTeamBrainLink = false,
-  showProTrialLink = true,
 }: HeaderProps) {
   const { t, locale, setLocale } = useI18n();
   const { appearance, update: updateAppearance } = useAppearance();
@@ -182,11 +175,6 @@ export function Header({
           <MenuItem icon={<GearIcon />} onSelect={() => { close(); onNavigate(settingsHash()); }}>{t('Settings')}</MenuItem>
           <MenuItem icon={<TerminalIcon />} onSelect={() => { close(); onNavigate(logsHash()); }}>{t('Memory logs')}</MenuItem>
           <MenuItem icon={<HelpIcon />} onSelect={() => { close(); onShowHelp?.(); }}>{t('Show welcome card')}</MenuItem>
-          {showProTrialLink && (
-            <MenuLink href={PRO_TRIAL_URL} icon={<SparkleIcon />} title={t(PRO_TRIAL_PITCH)} onSelect={() => close()}>
-              {t(PRO_TRIAL_SHORT)}
-            </MenuLink>
-          )}
           <MenuSeparator />
           <MenuLink href="https://docs.claude-mem.ai" icon={<BookIcon />} onSelect={() => close()}>{t('Documentation')}</MenuLink>
           <MenuLink href="https://x.com/Claude_Memory" icon={<XLogoIcon />} onSelect={() => close()}>{t('Follow us on X')}</MenuLink>
@@ -224,14 +212,6 @@ export function Header({
               </MenuRadioItem>
             ))}
           </MenuGroup>
-          {showTeamBrainLink && (
-            <>
-              <MenuSeparator />
-              <MenuLink className="teambrain-cta" href={TEAMBRAIN_START_URL} icon={<UsersIcon />} title={t(TEAMBRAIN_PITCH)} onSelect={() => close()}>
-                TeamBrain
-              </MenuLink>
-            </>
-          )}
         </>
       )}
     </MenuButton>

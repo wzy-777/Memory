@@ -149,39 +149,6 @@ test('local source URLs cannot put a protected filename back into a redacted car
   }
 });
 
-test('existing cloud media is reused only for verified matching output bytes in the same session', () => {
-  const id = '99999999-7777-4444-8888-123456789abc';
-  const sessionDbId = store.createSDKSession('session-a', 'example', 'Make a graphic');
-  const { id: first } = save('approved.png', png);
-  const { id: other } = save('other-session.png', png, 'session-b');
-  const { id: different } = save('different.png', Buffer.concat([png, Buffer.from([1])]));
-  store.db
-    .query(
-      "INSERT INTO media_events(event_key,session_db_id,platform,event_identity,created_at) VALUES('image',?,'claude-code','image',1)",
-    )
-    .run(sessionDbId);
-  store.db
-    .query(
-      "INSERT INTO media_attachments(id,replay_key,provenance,recipe,state,created_at,upload_state) VALUES(?,'image',?,'screenshot-v1','ready',1,'uploaded')",
-    )
-    .run(id, JSON.stringify({ source_sha256: store.getDeliverable(first)!.sha256 }));
-  store.db.query("INSERT INTO media_event_refs(event_key,attachment_id,label) VALUES('image',?,'image')").run(id);
-  const configured = {
-    ...settings,
-    CLAUDE_MEM_CLOUD_SYNC_TOKEN: 'fixture',
-    CLAUDE_MEM_CLOUD_SYNC_USER_ID: 'fixture',
-    CLAUDE_MEM_CLOUD_SYNC_HUB_URL: 'https://sync.example',
-    CLAUDE_MEM_MEDIA_CAPTURE_ENABLED: 'true',
-  };
-  store.db.transaction(() => admitDeliverableReviews(store, [first, other, different], configured)).immediate();
-  const cards = snapshot().cards;
-  expect(cards.find((card) => card.excerpt === 'approved.png')!.preview).toBe(
-    'https://cmem.ai/api/work-view/media/' + id + '/llm',
-  );
-  expect(cards.filter((card) => card.preview)).toHaveLength(1);
-  expect(cards.every((card) => card.imageData === undefined)).toBe(true);
-});
-
 test('historical turn privacy applies when migrating an already recorded row', () => {
   const sessionId = store.createSDKSession('session-a', 'example', 'Work on a graphic');
   store.saveUserPrompt('session-a', 1, '', sessionId, undefined, undefined, 1);

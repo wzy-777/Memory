@@ -45,7 +45,7 @@ describe('My Work cn() and its font sizes', () => {
   it('is the one cn every My Work file uses: nothing imports the cn package but lib/utils.ts', () => {
     const direct = sourceFiles(APP_SOURCE)
       .filter((path) => /from\s+['"]cn(\/[\w-]+)?['"]/.test(readFileSync(path, 'utf8')))
-      .map((path) => relative(APP_SOURCE, path));
+      .map((path) => relative(APP_SOURCE, path).replaceAll('\\', '/'));
     expect(direct).toEqual(['lib/utils.ts']);
   });
 });

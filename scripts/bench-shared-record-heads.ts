@@ -1,7 +1,7 @@
 // Run with bun scripts/bench-shared-record-heads.ts on each revision.
 import { Database } from 'bun:sqlite';
 import { SessionStore } from '../src/services/sqlite/SessionStore.js';
-import { canonicalJson } from '../src/services/sync/CanonicalContent.js';
+import { canonicalJson } from '../src/shared/canonical-content.js';
 import { readSharedRecords } from '../src/services/work-view/shared-record-store.mjs';
 import { createSharedBatch, createSharedEntry } from '../src/services/work-view/shared-records.mjs';
 

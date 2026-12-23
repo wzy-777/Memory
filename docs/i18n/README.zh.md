@@ -180,14 +180,13 @@ npx claude-mem install --ide antigravity
 npx claude-mem install --ide omp
 ```
 
-或安装原生 Pi 扩展或 DeepSeek Harness 插件:
+或安装 DeepSeek Harness 插件:
 
 ```bash
-npx claude-mem install --ide pi
 npx claude-mem install --ide dsh --dsh-profile tui
 ```
 
-Pi 与 DeepSeek Harness 使用 worker 运行时。捕获、召回与故障排除请参阅[原生 harness 设置](../native-harness-integrations.md)。
+DeepSeek Harness 使用 worker 运行时。捕获、召回与故障排除请参阅[原生 harness 设置](../native-harness-integrations.md)。
 
 或在 Claude Code 内部从插件市场安装:
 
@@ -201,26 +200,15 @@ Pi 与 DeepSeek Harness 使用 worker 运行时。捕获、召回与故障排除
 
 > **注意:** Claude-Mem 也已发布到 npm,但 `npm install -g claude-mem` 仅安装 **SDK/库本身** —— 它不会注册插件钩子,也不会设置 worker 服务。请始终通过 `npx claude-mem install` 或上述 `/plugin` 命令进行安装。
 
-### 🦞 OpenClaw Gateway
-
-只需一条命令,即可在 [OpenClaw](https://openclaw.ai) 网关上将 claude-mem 安装为持久化记忆插件:
-
-```bash
-curl -fsSL https://install.cmem.ai/openclaw.sh | bash
-```
-
-该安装程序会处理依赖项、插件设置、AI 提供商配置、worker 启动,以及可选的向 Telegram、Discord、Slack 等平台的实时观察推送。详情请参阅 [OpenClaw 集成指南](https://docs.claude-mem.ai/openclaw-integration)。
-
 **核心特性:**
 
 - 🧠 **持久化记忆** - 上下文跨会话保留
 - 📊 **渐进式披露** - 分层记忆检索,具有令牌成本可见性
 - 🔍 **智能搜索(默认)** - 使用三步 mem-search 技能查询项目历史
 - 🖥️ **本地 My Work** - 在启动时打印的 worker URL 上查看实时请求、进度、人工交接与已保存的复核队列,详见[指南](https://docs.claude-mem.ai/usage/my-work)。记忆、会话与设置仍位于 `/viewer`。
-- 👥 **TeamBrain** - My Work 旁的可选共享工作区,提供真实的团队工作清单、成员归属和关联发现。每个人自行选择分享内容;个人请求与复核笔记保持独立。[组建团队](https://cmem.ai/teambrain/start)。
 - 💻 **Claude Desktop 技能** - 从 Claude Desktop 对话中搜索记忆
 - 🔒 **隐私控制** - 使用 `<private>` 标签排除敏感内容的存储
-- 🖼️ **截图(默认开启,可用"Keep images"开关关闭)** - 将工具截图的转换副本保存在 `~/.claude-mem/media-v1/` 并在 My Work 中显示,仅在开启 Cloud Sync 时上传到 cmem.ai,仅在单独启用图像推理时发送给观察模型([详情](https://docs.claude-mem.ai/configuration#screenshots-and-images))
+- 🖼️ **截图(默认开启,可用"Keep images"开关关闭)** - 将工具截图的转换副本保存在 `~/.claude-mem/media-v1/` 并在 My Work 中显示,仅在单独启用图像推理时发送给观察模型([详情](https://docs.claude-mem.ai/configuration#screenshots-and-images))
 - ⚙️ **上下文配置** - 精细控制注入的上下文内容
 - 🤖 **自动操作** - 无需手动干预
 - 🔗 **引用** - 通过 worker API 使用 ID 引用过去的观察,或在 Web 查看器中查看全部
@@ -236,7 +224,6 @@ curl -fsSL https://install.cmem.ai/openclaw.sh | bash
 - **[安装指南](https://docs.claude-mem.ai/installation)** - 快速开始与高级安装
 - **[使用指南](https://docs.claude-mem.ai/usage/getting-started)** - Claude-Mem 如何自动工作
 - **[搜索工具](https://docs.claude-mem.ai/usage/search-tools)** - 使用自然语言查询项目历史
-- **[Cloud Sync](https://docs.claude-mem.ai/cloud-sync)** - 将你的记忆备份到 cmem.ai——无需守护进程,worker 会在写入时同步
 
 ### 最佳实践
 

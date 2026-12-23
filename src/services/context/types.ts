@@ -26,7 +26,7 @@ export interface ContextInput {
    */
   includePriorMessage?: boolean;
   /**
-   * Characters delivered beside this block (hook notices, the TeamBrain brief),
+   * Characters delivered beside this block (hook notices),
    * taken off the 10K delivery limit so the combined output still fits it.
    */
   reserveChars?: number;

@@ -100,7 +100,7 @@ export function rulesAndToolsLoadedByClaudeCode(paths: RulesImportPaths = {}): b
 
 /**
  * Whether the MCP server may skip its instructions: the host is Claude Code
- * (it spawns MCP servers with CLAUDECODE=1; Codex, Cursor and the desktop app
+ * (it spawns MCP servers with CLAUDECODE=1; Codex and the desktop app
  * do not), the import chain is complete, and the imported file already holds
  * exactly the text the server would send. Any mismatch (other runtime, a
  * setting changed since the file was written) keeps the instructions on.

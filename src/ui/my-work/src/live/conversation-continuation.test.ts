@@ -47,13 +47,12 @@ describe('which sources can continue a conversation', () => {
   const fetchNothing = (() => Promise.reject(new Error('No call is made here.'))) as typeof fetch
 
   it('the page this computer\'s worker serves', () => {
-    assert.equal(canContinueConversations(createLocalSource({ hostname: 'localhost', fetchImpl: fetchNothing })), true)
+    assert.equal(canContinueConversations(createLocalSource({ fetchImpl: fetchNothing })), true)
   })
 
-  it('not sample data, a cloud-served page, or a source without one of the four calls', () => {
+  it('not sample data or a source without one of the four calls', () => {
     assert.equal(canContinueConversations(sampleSource), false)
-    assert.equal(canContinueConversations(createLocalSource({ hostname: 'work.cmem.ai', fetchImpl: fetchNothing })), false)
-    const local = createLocalSource({ hostname: 'localhost', fetchImpl: fetchNothing })
+    const local = createLocalSource({ fetchImpl: fetchNothing })
     for (const call of ['loadConversationContinuation', 'continueConversation', 'stopConversationContinuation', 'subscribeToConversationContinuations'] as const) {
       assert.equal(canContinueConversations({ ...local, [call]: undefined }), false, `without ${call}`)
     }

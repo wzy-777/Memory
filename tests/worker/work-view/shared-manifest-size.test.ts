@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { canonicalJson, sha256Base64Url } from '../../../src/services/sync/CanonicalContent.js';
+import { canonicalJson, sha256Base64Url } from '../../../src/shared/canonical-content';
 import { createSharedBatch, createSharedEntry, sharedEntryRef, SHARED_WORK_MAX_MANIFEST_BYTES } from '../../../src/services/work-view/shared-records.mjs';
 
 const batch = { batchId: 'size-boundary', writer: 'one' };

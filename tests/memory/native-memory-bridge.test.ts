@@ -233,29 +233,6 @@ describe('memory folder watcher', () => {
     db.close();
   });
 
-  it('keeps an existing observation vector unchanged on an exact repeat while nudging cloud sync', () => {
-    const store = new SessionStore(':memory:');
-    let nudged = 0;
-    const manager = {
-      getSessionStore: () => store,
-      getCloudSync: () => ({ notify: () => { nudged++; } }),
-    };
-    try {
-      const input = { text: 'Use a 15 second timeout.' };
-      const saved = saveMemory(manager as any, 'p', input);
-      const document = readSearchDocument(store.db, 'observation', saved.id)!;
-      writeDocumentVectors(store.db, 'observation', saved.id, 'test-model', document.textHash, [Float32Array.of(1, 0)]);
-      const readVectors = () => store.db.query('SELECT * FROM search_vectors').all();
-      const before = readVectors();
-      expect(before).toHaveLength(1);
-      expect(saveMemory(manager as any, 'p', input).id).toBe(saved.id);
-      expect(readVectors()).toEqual(before);
-      expect(nudged).toBe(2);
-    } finally {
-      store.close();
-    }
-  });
-
   it('waits for an uncommitted file fingerprint before deduplicating across processes', async () => {
     const root = temp();
     const database = path.join(root, 'race.db');

@@ -5,7 +5,7 @@ import { INITIAL_SETUP_STATE, type SetupStateView } from '../../src/shared/setup
 
 for (const source of ['browser', 'printed URL'] as const) {
   test(`keeps a choice submitted immediately from the ${source}`, async () => {
-    const choice = { branch: 'go' as const, memoryBilling: 'hosted' as const, chosenAt: 'new choice' };
+    const choice = { branch: 'home' as const, memoryBilling: 'existing' as const, chosenAt: 'new choice' };
     let state: SetupStateView = {
       ...INITIAL_SETUP_STATE,
       alreadyPro: false,
@@ -34,11 +34,11 @@ for (const source of ['browser', 'printed URL'] as const) {
         return Response.json(state);
       }) as typeof fetch,
       sleep: async () => { throw new Error('The submitted choice was cleared; setup is waiting for another click.'); },
-      applyChoice: async selected => { applied.push(selected); return 'go-kept-existing-pro'; },
+      applyChoice: async selected => { applied.push(selected); return 'home-ready'; },
     });
     assert.equal(opened, 1);
     assert.deepEqual(applied, [choice]);
-    assert.deepEqual(stages, ['waiting-for-choice', 'go-kept-existing-pro']);
+    assert.deepEqual(stages, ['waiting-for-choice', 'home-ready']);
     assert.equal(outcome.state.status, 'complete');
   });
 }

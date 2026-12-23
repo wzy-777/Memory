@@ -44,7 +44,7 @@ describe('bun-runner.js and the Claude plugin toggle', () => {
     for (const platform of ['claude-code', 'claude']) {
       expect(runWithSettings(disabled, 'hook', platform, 'context')).toEqual({ status: 0, stdout: '' });
     }
-    for (const platform of ['codex', 'antigravity-cli', 'cursor', 'gemini']) {
+    for (const platform of ['codex', 'devin', 'gemini']) {
       expect(runWithSettings(disabled, 'hook', platform, 'context').stdout).toBe('ran\n');
     }
     expect(runWithSettings(disabled, 'start').stdout).toBe('ran\n');

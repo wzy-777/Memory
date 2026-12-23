@@ -16,7 +16,7 @@ import { SessionSearch } from '../../src/services/sqlite/SessionSearch.js';
 import { SessionStore } from '../../src/services/sqlite/SessionStore.js';
 
 async function inject(contextReader: unknown, query = 'projects=app'): Promise<{ status: number; body: unknown }> {
-  const routes = new SearchRoutes({ getSessionStore: () => ({ getLocalSyncDeviceId: () => '' }) } as any, undefined, null, contextReader as any);
+  const routes = new SearchRoutes({ getSessionStore: () => ({ getLocalSyncDeviceId: () => '' }) } as any, undefined, contextReader as any);
   const app = express();
   routes.setupRoutes(app);
   const server = app.listen(0, '127.0.0.1');

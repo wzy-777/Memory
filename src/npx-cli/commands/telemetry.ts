@@ -35,7 +35,7 @@ const COLLECTED_FIELDS = [
   'locale           language tag (e.g. en-US)',
   'is_ci            whether running in CI',
   'endpoint         which claude-mem search route (our route names)',
-  'ide              installer IDE choice (claude-code / cursor / ...)',
+  'ide              installer IDE choice (claude-code / codex-cli / ...)',
   'provider         LLM provider choice (claude / gemini / openrouter)',
   'runtime_mode     worker or server',
   'wrapped_layout   single / dual for a displayed invitation',

@@ -90,7 +90,7 @@ export function FocusChangeBar({ changes }: { changes: FocusChanges }) {
             <CheckIcon aria-hidden="true" className="size-4 shrink-0 text-shipped-foreground" />
             <div className="min-w-0 flex-1 basis-56">
               <p className="text-sm font-medium">{renderFocusChange(last, t)}.</p>
-              <p className="text-xs text-muted-foreground">{sourceKind === 'sample' ? t('Wireframe: kept on this page only, not actually written.') : sourceKind === 'cloud' ? t('Saved in your cloud viewer; it syncs to your computers. A refresh never overrides it.') : t('Saved on this computer; it syncs to your other machines. A refresh never overrides it.')}</p>
+              <p className="text-xs text-muted-foreground">{sourceKind === 'sample' ? t('Wireframe: kept on this page only, not actually written.') : t('Saved on this computer. A refresh never overrides it.')}</p>
             </div>
             {last.undo
               ? <Button variant="outline" size="sm" className="shrink-0" busy={saving} busyLabel={t('Saving…')} onClick={() => void undoLast()}><Undo2Icon />{t('Undo')}</Button>

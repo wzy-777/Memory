@@ -7,7 +7,6 @@ import { t3CodeSettingsPath } from '../../services/integrations/T3CodeInstaller.
 import { kimiCodeHome } from '../../shared/kimi-paths.js';
 import { mcodeDataDir } from '../../services/integrations/MCodeHooksInstaller.js';
 import { getOpenCodeConfigDirectory } from '../../services/integrations/OpenCodeInstaller.js';
-import { hermesHome } from '../../services/integrations/HermesInstaller.js';
 import { devinConfigPath } from '../../services/integrations/DevinHooksInstaller.js';
 import { hasAgentsAndTranscripts, wellKnownGrokBotAgentDataDirs } from '../../services/integrations/GrokBotInstaller.js';
 import { getAmpSettingsPath, getGooseConfigPath, getZedSettingsPath } from '../../services/integrations/McpIntegrations.js';
@@ -74,17 +73,6 @@ export function detectInstalledIDEs(): IDEInfo[] {
       hint: 'plugin-based integration',
     },
     {
-      id: 'openclaw',
-      label: 'OpenClaw',
-      detected: existsSync(join(home, '.openclaw')),
-      hint: 'plugin-based integration',
-    },
-    {
-      id: 'windsurf',
-      label: 'Windsurf',
-      detected: existsSync(join(home, '.codeium', 'windsurf')),
-    },
-    {
       id: 'codex-cli',
       label: 'Codex CLI',
       detected: existsSync(process.env.CODEX_HOME || join(home, '.codex')),
@@ -141,15 +129,9 @@ export function detectInstalledIDEs(): IDEInfo[] {
       hint: 'hooks + MCP integration',
     },
     {
-      id: 'cursor',
-      label: 'Cursor',
-      detected: existsSync(join(home, '.cursor')),
-      hint: 'hooks + MCP integration',
-    },
-    {
       id: 'grok-bot',
       label: 'Grok Bot',
-      // Where discoverGrokBotAgentDataRoot() finds agent data, not the current folder or Cursor's ~/.cursor.
+      // Where discoverGrokBotAgentDataRoot() finds agent data, not the current folder.
       detected: grokBotAgentData
         ? existsSync(grokBotAgentData)
         : wellKnownGrokBotAgentDataDirs().some(hasAgentsAndTranscripts),
@@ -169,35 +151,10 @@ export function detectInstalledIDEs(): IDEInfo[] {
       hint: 'MCP-based integration',
     },
     {
-      id: 'antigravity',
-      label: 'Antigravity',
-      detected: ['antigravity', 'antigravity-cli', 'antigravity-ide'].some(dir => existsSync(join(home, '.gemini', dir)))
-        || isCommandInPath('agy'),
-      hint: 'hooks + MCP integration',
-    },
-    {
       id: 'junie',
       label: 'JetBrains Junie',
       detected: isCommandInPath('junie') || existsSync(join(home, '.junie', 'mcp', 'mcp.json')),
       hint: 'MCP-based integration',
-    },
-    {
-      id: 'omp',
-      label: 'OMP',
-      detected: isCommandInPath('omp') || existsSync(join(home, '.omp')),
-      hint: 'native hooks integration',
-    },
-    {
-      id: 'hermes',
-      label: 'Hermes Agent',
-      detected: isCommandInPath('hermes') || existsSync(hermesHome()),
-      hint: 'memory provider plugin + MCP search',
-    },
-    {
-      id: 'pi',
-      label: 'Pi',
-      detected: isCommandInPath('pi') || existsSync(process.env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent')),
-      hint: 'manual recall; check automatic capture compatibility',
     },
     {
       id: 'dsh',

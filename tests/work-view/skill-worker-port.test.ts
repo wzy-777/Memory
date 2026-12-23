@@ -54,8 +54,8 @@ function runSkillInstall(skill: string, home: string, env: NodeJS.ProcessEnv, pl
   writeFileSync(join(home, 'platform.cjs'), platform === 'win32'
     ? 'Object.defineProperty(process, "platform", { value: "win32" }); delete process.getuid;'
     : 'process.getuid = () => 1042;');
-  // Execute the documented assignment. Stub cloud-sync's curl so it makes no request.
-  const portVariable = skill === 'cloud-sync' ? '$PORT' : '$WORKER_PORT';
+  // Execute the documented assignment.
+  const portVariable = '$WORKER_PORT';
   const databaseVariable = skill === 'timeline-report' ? ' "$TIMELINE_DB_PATH"' : '';
   const shell = `set -eo pipefail\ncurl() { cat >/dev/null; }\n${snippet}\nprintf '%s\\n' "${portVariable}"${databaseVariable}`;
   const result = spawnSync('bash', ['-s'], {
@@ -72,7 +72,7 @@ function skillPort(skill: string, home: string, env: NodeJS.ProcessEnv, platform
 }
 
 describe('packaged skill worker port', () => {
-  const cases = ['timeline-report', 'weekly-digests', 'ccs-align', 'cloud-sync', 'owner-goals'];
+  const cases = ['timeline-report', 'weekly-digests', 'ccs-align', 'owner-goals'];
   it.each(cases)('%s uses the worker default when Windows has no UID', (skill) => {
     const home = mkdtempSync(join(tmpdir(), 'skill-port-home-'));
     try {

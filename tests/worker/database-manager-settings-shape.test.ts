@@ -34,23 +34,33 @@ function writeOldViewerSettings(): void {
   }), 'utf-8');
 }
 
-function removeDatabaseFiles(): void {
-  for (const suffix of ['', '-wal', '-shm']) rmSync(`${DB_PATH}${suffix}`, { force: true });
+async function removeDatabaseFiles(): Promise<void> {
+  for (const wait of [0, 25, 75, 200, 500, 1000, 1000]) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+    Bun.gc(true);
+    try {
+      for (const suffix of ['', '-wal', '-shm']) rmSync(`${DB_PATH}${suffix}`, { force: true });
+      return;
+    } catch (error) {
+      if (wait === 1000 && error instanceof Error && (error as NodeJS.ErrnoException).code === 'EBUSY') continue;
+      throw error;
+    }
+  }
 }
 
-describe('DatabaseManager reads cloud sync from the settings claude-mem actually uses', () => {
+describe('DatabaseManager starts locally without cloud sync', () => {
   let savedSettings: string | null = null;
   let manager: DatabaseManager | null = null;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     savedSettings = existsSync(USER_SETTINGS_PATH) ? readFileSync(USER_SETTINGS_PATH, 'utf-8') : null;
-    removeDatabaseFiles();
+    await removeDatabaseFiles();
   });
 
   afterEach(async () => {
     await manager?.close();
     manager = null;
-    removeDatabaseFiles();
+    await removeDatabaseFiles();
     if (savedSettings === null) rmSync(USER_SETTINGS_PATH, { force: true });
     else writeFileSync(USER_SETTINGS_PATH, savedSettings, 'utf-8');
   });
@@ -126,27 +136,6 @@ describe('DatabaseManager reads cloud sync from the settings claude-mem actually
     }
   });
 
-  it('keeps sync on, and the queued outbox, when an old viewer left masked root copies', async () => {
-    writeOldViewerSettings();
-    manager = new DatabaseManager();
-    await manager.initialize();
-    await manager.close();
-
-    // An op queued while sync ran, not yet acknowledged by the hub.
-    const db = new Database(DB_PATH);
-    db.prepare('INSERT INTO sync_outbox (op_uuid, body, created_at_epoch) VALUES (?, ?, ?)')
-      .run('op-queued-while-syncing', JSON.stringify({ op: 'tombstone' }), Date.now());
-    db.close();
-
-    manager = new DatabaseManager();
-    await manager.initialize();
-
-    expect(manager.getCloudSync()).not.toBeNull();
-    const reopened = new Database(DB_PATH, { readonly: true });
-    const { n } = reopened.prepare('SELECT COUNT(*) AS n FROM sync_outbox').get() as { n: number };
-    reopened.close();
-    expect(n).toBe(1);
-  });
   it('purges linked tool_uses past CLAUDE_MEM_TOOL_USES_RETENTION_DAYS at start, and keeps unlinked ones', async () => {
     const reopened = await restartWithSeed({ CLAUDE_MEM_TOOL_USES_RETENTION_DAYS: '30' }, db => {
       const dayMs = 24 * 60 * 60 * 1000;

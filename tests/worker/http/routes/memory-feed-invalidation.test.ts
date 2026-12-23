@@ -3,10 +3,6 @@ import { Database } from 'bun:sqlite';
 import { MemoryFeedInvalidation } from '../../../../src/services/worker/MemoryFeedInvalidation.js';
 import { emitContextInvalidation } from '../../../../src/shared/context-invalidation.js';
 import { SessionStore } from '../../../../src/services/sqlite/SessionStore.js';
-import { SyncApply } from '../../../../src/services/sync/SyncApply.js';
-import { decodeChanges } from '../../../../src/services/sync/SyncClient.js';
-import { buildContentOperation, buildMutationOperation, parseCanonicalOperation } from '../../../../src/services/sync/CanonicalContent.js';
-import { observationChange } from '../../sync/content-v2-helpers.js';
 
 const bridges: MemoryFeedInvalidation[] = [];
 const databases: Database[] = [];
@@ -88,52 +84,5 @@ describe('committed memory feed invalidation', () => {
     await tick();
   });
 
-  it('publishes only after a real canonical apply page commits, never after a failed page', async () => {
-    const db = new Database(':memory:');
-    databases.push(db);
-    new SessionStore(db);
-    const apply = new SyncApply(db, { deviceId: 'local-fixture' });
-    const events: Array<{ event: Record<string, unknown>; inTransaction: boolean; count: number }> = [];
-    bridgeFor(event => events.push({
-      event, inTransaction: db.inTransaction,
-      count: (db.query('SELECT COUNT(*) AS n FROM observations').get() as { n: number }).n,
-    }));
-    expect(() => apply.applyOps(decodeChanges([observationChange(1, '100'), observationChange(3, '102')]), { requireContiguous: true })).toThrow('sequence gap');
-    await tick();
-    expect(events).toEqual([]);
-    expect(apply.getCursor()).toBe('0');
-    apply.applyOps(decodeChanges([observationChange(1, '100'), observationChange(2, '101')]), { requireContiguous: true });
-    expect(events).toEqual([]);
-    await tick();
-    expect(events).toEqual([{ event: { type: 'data_changed', kinds: ['observation'] }, inTransaction: false, count: 2 }]);
-  });
-
-  it('announces canonical edits, title changes, remaps and tombstones from their committed state', async () => {
-    const db = new Database(':memory:');
-    databases.push(db);
-    new SessionStore(db);
-    const apply = new SyncApply(db, { deviceId: 'local-fixture' });
-    const first = observationChange(1, '100');
-    const payload = parseCanonicalOperation({ body: first.body, operation_sha256: first.operation_sha256 }).payload!;
-    const events: Record<string, unknown>[] = [];
-    bridgeFor(event => events.push(event));
-    apply.applyOps(decodeChanges([first]));
-    await tick();
-    events.length = 0;
-    const update = buildContentOperation({ kind: 'observation', originDeviceId: 'device-a', originLocalId: '100', entityRev: '2', payload: { ...payload, title: 'Edited remotely' } });
-    const title = buildMutationOperation({ originDeviceId: 'device-a', entityRev: '1', mutation: { op: 'set_title', target: { memory_session_id: 'mem-remote-1' }, fields: { custom_title: 'Renamed remotely' } } });
-    const move = buildMutationOperation({ originDeviceId: 'device-a', entityRev: '3', mutation: { op: 'remap_project', where: { memory_session_id: 'mem-remote-1' }, fields: { project: 'moved-project' } } });
-    apply.applyOps(decodeChanges([update, title, move].map((op, index) => ({ ...op, seq: String(index + 2), server_ts: '1751328000010' }))));
-    await tick();
-    expect(events).toEqual([{ type: 'data_changed' }]);
-    expect(db.query("SELECT title, project FROM observations WHERE origin_local_id = '100'").get()).toEqual({ title: 'Edited remotely', project: 'moved-project' });
-    expect(db.query("SELECT custom_title FROM sdk_sessions WHERE memory_session_id = 'mem-remote-1'").get()).toEqual({ custom_title: 'Renamed remotely' });
-    events.length = 0;
-    const tombstone = buildContentOperation({ kind: 'observation', originDeviceId: 'device-a', originLocalId: '100', entityRev: '4', payload: null, deleted: true, deletedAt: '2026-11-04T00:00:00.000Z' });
-    apply.applyOps(decodeChanges([{ ...tombstone, seq: '5', server_ts: '1751328000011' }]));
-    await tick();
-    expect(events).toEqual([{ type: 'data_changed', kinds: ['observation'] }]);
-    expect(db.query("SELECT id FROM observations WHERE origin_local_id = '100'").get()).toBeNull();
-  });
 
 });

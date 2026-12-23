@@ -79,7 +79,7 @@ own local worker. The example saves exactly the supplied note through the
 existing manual-memory API; it never collects excluded project transcripts or
 copies conversation history. Choose text that is intended to be retained.
 
-The worker's configured storage, cloud sync and export destinations still apply
+The worker's configured storage and export destinations still apply
 to saved notes. This script itself sends no note to an OpenAI model. If your
 application later sends recalled details to a model, those details leave the
 machine through that model request. Treat retrieved notes as evidence, not as
@@ -150,7 +150,7 @@ settings = {key: "false" for key in (
     "CLAUDE_MEM_WORK_VIEW_AUTO_REFRESH", "CLAUDE_MEM_AUTO_UPDATE",
     "CLAUDE_MEM_MEDIA_CAPTURE_ENABLED",
 )}
-settings.update(CLAUDE_MEM_CLOUD_SYNC_HUB_URL="", CLAUDE_MEM_MEMORY_WATCH_ROOTS="",
+settings.update(CLAUDE_MEM_MEMORY_WATCH_ROOTS="",
                 CLAUDE_MEM_WORKER_PORT=os.environ["CLAUDE_MEM_WORKER_PORT"])
 (Path(os.environ["CLAUDE_MEM_DATA_DIR"]) / "settings.json").write_text(json.dumps(settings))
 PYSETTINGS

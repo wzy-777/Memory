@@ -4,14 +4,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CmemMark } from '@/components/brand'
 import { LOCALES, LOCALE_NAMES, useI18n, type Locale } from '@/lib/i18n'
-import { EMPTY_SETUP_DATA, connectionFailureAbove, localSetupSource, setupToolsForInstall, toSetupFailure, uploadTooLarge, type SetupChoice, type SetupData, type SetupFailure, type SetupSource } from './setup-data'
+import { EMPTY_SETUP_DATA, connectionFailureAbove, localSetupSource, setupToolsForInstall, toSetupFailure, type SetupFailure, type SetupSource } from './setup-data'
 import { backWaitsFor, choiceLocked, guardStep, hydrateSetupChoice, initialFlowState, nextAfterChoice, previousStep, scanMovesOn, type RoutedSetupStep, type SetupFlowState, type SetupStep } from './setup-flow'
 import type { SampleFailure, SampleScanStop } from './setup-sample'
-import { CheckoutScreen } from './screens/checkout-screen'
 import { ChoiceScreen } from './screens/choice-screen'
 import { FinishSetupScreen } from './screens/finish-setup-screen'
 import { useHandoffDraft } from './screens/handoff-note'
-import { ImportScreen } from './screens/import-screen'
 import { InstallScreen } from './screens/install-screen'
 import { LaunchScreen } from './screens/launch-screen'
 import { RevealScreen } from './screens/reveal-screen'
@@ -21,7 +19,7 @@ import { SetupStepBar } from './screens/step-bar'
 import { prefersReducedMotion } from './format'
 import { WorkspaceScreen } from './screens/workspace-screen'
 import { connectSetupTelemetry, createSetupTracker, sendSetupEvent } from './setup-telemetry'
-import { DEFAULT_CLOUD_SYNC_OFFER, historyImportRunning, setupCloudSyncOffer, type SetupError as SetupErrorCode } from '../../../../shared/setup-funnel.ts'
+import type { SetupError as SetupErrorCode } from '../../../../shared/setup-funnel.ts'
 import './setup.css'
 
 const PARAMS = new URLSearchParams(window.location.search)
@@ -32,14 +30,13 @@ function useSetupSource(): SetupSource | null {
   useEffect(() => {
     if (!SAMPLE_REQUESTED) return
     let current = true
-    // `&scan=<percent>` holds the scan there; `&scan=consent|failed` stops it at the upload question or a failure.
-    // `&fail=`, `&installer=on` and `&import=running`: setup-sample.ts's header says what each plays.
+    // `&scan=<percent>` holds the scan there; `&scan=failed` stops it at a failure.
+    // `&fail=install|installer|choice` makes that hand-off fail once; `&installer=on` plays the installer applying the choice.
     const scan = PARAMS.get('scan')
-    const scanStop = (['consent', 'failed'] as const).find((stop): stop is SampleScanStop => stop === scan)
-    const fail = (['install', 'checkout', 'import', 'installer', 'choice', 'stop'] as const).find((kind): kind is SampleFailure => kind === PARAMS.get('fail'))
+    const scanStop = (['failed'] as const).find((stop): stop is SampleScanStop => stop === scan)
+    const fail = (['install', 'installer', 'choice'] as const).find((kind): kind is SampleFailure => kind === PARAMS.get('fail'))
     const installer = PARAMS.get('installer') === 'on'
-    const importRunning = PARAMS.get('import') === 'running'
-    import('./setup-sample').then(({ createSampleSetupSource }) => { if (current) setSource(createSampleSetupSource(PARAMS.get('sample') === 'new', scan !== null && !scanStop ? Number(scan) : null, PARAMS.get('agent') === 'none', { scanStop, fail, installer, importRunning })) })
+    import('./setup-sample').then(({ createSampleSetupSource }) => { if (current) setSource(createSampleSetupSource(PARAMS.get('sample') === 'new', scan !== null && !scanStop ? Number(scan) : null, PARAMS.get('agent') === 'none', { scanStop, fail, installer })) })
     return () => { current = false }
   }, [])
   return source
@@ -66,7 +63,7 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
     window.addEventListener('pagehide', leaving)
     return () => { disconnect(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', leaving) }
   }, [source, telemetry])
-  const [data, setData] = useState<SetupData>(EMPTY_SETUP_DATA)
+  const [data, setData] = useState<(typeof EMPTY_SETUP_DATA)>(EMPTY_SETUP_DATA)
   useEffect(() => source?.subscribe(setData), [source])
 
   const handoff = useHandoffDraft()
@@ -76,44 +73,6 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
   const [savingChoice, setSavingChoice] = useState(false)
   const [requested, setRequested] = useState<SetupStep>('install')
   const update = (changes: Partial<SetupFlowState>, next?: SetupStep) => { setFlow((current) => ({ ...current, ...changes })); if (next) setRequested(next) }
-
-  const [improveProduct, setImproveProduct] = useState<boolean | null>(null)
-  const [preferenceError, setPreferenceError] = useState<SetupFailure | null>(null)
-  const preferenceRevision = useRef(0)
-  const changeImproveProduct = async (checked: boolean) => {
-    if (!source) return
-    const revision = ++preferenceRevision.current
-    const failed = telemetry.failure('usage_preference_failed')
-    // Keep the user's choice visible even if an earlier scan response arrives after their click.
-    setImproveProduct(checked)
-    setPreferenceError(null)
-    try { await source.setImproveProduct(checked) } catch (error) {
-      failed()
-      if (revision !== preferenceRevision.current) return
-      setImproveProduct(null)
-      setPreferenceError(toSetupFailure(error))
-    }
-  }
-
-  const [consentError, setConsentError] = useState<SetupFailure | null>(null)
-  const consentPending = useRef(false)
-  const [consentSending, setConsentSending] = useState(false)
-  const confirmUpload = async (upload: boolean, agents?: string[]) => {
-    if (!source || consentPending.current) return
-    consentPending.current = true
-    setConsentError(null)
-    setConsentSending(true)
-    const failed = telemetry.failure('upload_consent_failed')
-    telemetry.action(upload ? 'upload_allowed' : 'upload_skipped')
-    try {
-      // The sharing choice travels with the consent, so a queued preference request cannot lose a race with the upload.
-      // Either answer ends with the worker reporting the scan done, which moves the page on (scanMovesOn).
-      await source.confirmUpload(upload, agents, improveProduct ?? data.scan.improveProduct)
-    } catch (error) {
-      failed()
-      setConsentError(toSetupFailure(error))
-    } finally { consentPending.current = false; setConsentSending(false) }
-  }
 
   const [retrying, setRetrying] = useState(false)
   const [retryError, setRetryError] = useState<SetupFailure | null>(null)
@@ -167,61 +126,34 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
   // A first load that never reached the worker knows nothing about the installation. It shows the stopped scan, with
   // its Try again, rather than an install screen with nothing to load.
   const installationComplete = installConfirmed || (data.install === undefined && data.connectionError !== null)
-  const historyAvailable = !!data.history && data.history.observations > 0
-  // A paid receipt keeps the new customer on the Cloud path. A resumed installer can also
-  // confirm existing credentials before it clears an interrupted checkout request.
-  const alreadyPro = data.installer?.stage === 'go-kept-existing-pro'
-    ? data.checkout?.state !== 'paid'
-    : data.installer?.stage !== 'go-awaiting-checkout' && !data.checkout && data.alreadyPro
-  if (flow.scanComplete !== scanComplete || flow.alreadyPro !== alreadyPro) {
-    setFlow((current) => ({ ...current, scanComplete, alreadyPro, branch: alreadyPro && !data.choice && !choiceEdited.current ? 'go' : current.branch }))
-  }
+  if (flow.scanComplete !== scanComplete) setFlow((current) => ({ ...current, scanComplete }))
   const hydratedFlow = hydrateSetupChoice(flow, data.choice, choiceEdited.current, data.installer?.stage)
   if (hydratedFlow !== flow) setFlow(hydratedFlow)
-  const choiceApplied = choiceLocked(data.installer?.stage, !!data.checkout)
+  const choiceApplied = choiceLocked(data.installer?.stage)
   if (data.choice && !branchConfirmed && (!choiceEdited.current || choiceApplied)) setBranchConfirmed(true)
   const availableTools = useMemo(() => setupToolsForInstall(data.install), [data.install])
-  const initialTools = (branch: SetupChoice['branch']) => availableTools
-    .filter(tool => (branch === 'go' || tool.kind === 'local') && (tool.installed || data.detectedTools.includes(tool.id)))
+  const initialTools = () => availableTools
+    .filter(tool => tool.installed || data.detectedTools.includes(tool.id))
     .map(tool => tool.id)
-  // Reload restores the worker's original choice and receipt without submitting another checkout.
+  // Reload restores the worker's original choice without submitting it again.
   if (data.choice && installationComplete && !flow.choiceContinued && !choiceEdited.current
     && (choiceApplied || requested === 'choice')) {
-    const restored = { ...hydratedFlow, ...data.choice, alreadyPro, checkoutReviewed: data.checkout?.state === 'paid' }
-    update({ revealContinued: true, choiceContinued: true, checkoutReviewed: restored.checkoutReviewed, finishTools: initialTools(restored.branch) }, nextAfterChoice(restored))
+    const restored = { ...hydratedFlow, ...data.choice }
+    update({ revealContinued: true, choiceContinued: true, finishTools: initialTools() }, nextAfterChoice(restored))
   } else if (scanMovesOn(requested, { ...flow, installationComplete, scanComplete })) setRequested('reveal')
-  if (flow.importStatus === 'none' && historyAvailable) setFlow((current) => ({ ...current, importStatus: 'available' }))
-  // Only the terminal's confirmed pairing moves a new Cloud customer past checkout.
-  if (data.checkout?.state === 'paid' && !flow.checkoutReviewed) {
-    setFlow((current) => ({ ...current, checkoutReviewed: true }))
-    if (requested === 'checkout') setRequested(nextAfterChoice({ ...flow, alreadyPro, checkoutReviewed: true }))
-  }
-  // The import screen shows only while the upload runs. When the worker says it ended (finished, failed, stopped by
-  // the person, or forgotten by a restart), the page goes back to Finish Setup, which says how it ended; only the
-  // person's Import starts it again (re-sending is safe).
-  if (requested === 'import' && !historyImportRunning(data.historyImport?.state ?? 'idle')) {
-    setFlow((current) => ({ ...current, importStatus: data.historyImport?.state === 'done' ? 'complete' : 'available' }))
-    setRequested('finish-setup')
-  }
 
   const flowNow: SetupFlowState = { ...flow, installationComplete, installConfirmed }
   const step = guardStep(requested, flowNow)
   useEffect(() => { if (data.scan.phase === 'failed') telemetry.error('scan_failed') }, [data.scan.phase, telemetry])
-  useEffect(() => { if (data.checkout?.state === 'failed') telemetry.error('checkout_failed', data.checkout.failure) }, [data.checkout?.state, data.checkout?.failure, telemetry])
   useEffect(() => { if (data.installer?.stage === 'failed') telemetry.error('installer_failed') }, [data.installer?.stage, telemetry])
-  useEffect(() => { if (data.historyImport?.error) telemetry.error('import_failed') }, [data.historyImport?.error, telemetry])
   useEffect(() => {
-    if (source?.kind === 'local') telemetry.view(step, { branch: flow.branch, branch_confirmed: branchConfirmed, importComplete: flow.importStatus === 'complete' })
-  }, [source, step, flow.branch, branchConfirmed, flow.importStatus, telemetry])
-  // After the view effect, so the error counts against the consent step. It reads every tool the step offers, all
-  // ticked as it opens, which is when the consent step first shows its over-the-cap warning (scan-screen.tsx).
-  const consentOverCap = data.scan.phase === 'awaiting-consent' && uploadTooLarge(data.scan.agents)
-  useEffect(() => { if (consentOverCap) telemetry.error('upload_too_large') }, [consentOverCap, telemetry])
-  const tools = useMemo(() => availableTools.filter((tool) => flow.branch === 'go' || tool.kind === 'local'), [availableTools, flow.branch])
+    if (source?.kind === 'local') telemetry.view(step, { branch: flow.branch, branch_confirmed: branchConfirmed })
+  }, [source, step, flow.branch, branchConfirmed, telemetry])
+  const tools = useMemo(() => availableTools, [availableTools])
   const pickedTools = useMemo(() => tools.filter((tool) => flow.finishTools.includes(tool.id)), [tools, flow.finishTools])
 
   // Back on every screen but the first: the screen before this one on the person's path, through guardStep like any
-  // request; dimmed with the reason while a scan or an import runs (plan Phase 8).
+  // request; dimmed with the reason while a scan runs.
   const backTarget = previousStep(step, flowNow, { hasInstallStep: !!data.install, choiceLocked: choiceApplied })
   const back: SetupBack | null = backTarget && {
     waitsFor: backWaitsFor(step, data.scan.phase),
@@ -232,7 +164,6 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
   // The terminal waits on these hand-offs; a refusal stays on the screen it was sent from and says what failed and why.
   const [handOffError, setHandOffError] = useState<HandOffFailure | null>(null)
   const [handOffRetrying, setHandOffRetrying] = useState(false)
-  // `code` null: a hand-off the funnel's closed error list has no code for (Stop import), so its failure sends no event.
   const handOff = async (send: () => Promise<void>, code: SetupErrorCode | null, title: string, retry?: () => Promise<void>): Promise<boolean> => {
     const failed = code ? telemetry.failure(code) : () => {}
     const sentFrom = step
@@ -247,8 +178,8 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
     try { await handOffError.retry() } finally { setHandOffRetrying(false) }
   }
 
-  // Each new step starts at the top, with focus on its title (PROTO renderRoute). Leaving a screen also dismisses its
-  // failed hand-off: the alert belongs to the screen it was sent from and never follows Back or Continue elsewhere.
+  // Each new step starts at the top, with focus on its title. Leaving a screen also dismisses its failed hand-off:
+  // the alert belongs to the screen it was sent from and never follows Back or Continue elsewhere.
   const main = useRef<HTMLElement>(null)
   const shownStep = useRef<SetupStep | null>(null)
   useEffect(() => {
@@ -261,35 +192,20 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
     if (step !== 'workspace') main.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })
   }, [step])
 
-  const submitChoice = async (branch: SetupChoice['branch'], cloudSyncOffer: SetupFlowState['cloudSyncOffer']): Promise<void> => {
+  const submitChoice = async (): Promise<void> => {
     if (!source || choicePending.current) return
     choicePending.current = true
     choiceEdited.current = true
     setSavingChoice(true)
-    const selected = { ...flow, branch, cloudSyncOffer, memoryBilling: 'existing' as const, choiceContinued: true, checkoutReviewed: false }
-    const offer = setupCloudSyncOffer(selected)
-    const next = nextAfterChoice(selected)
-    // The installer starts this computer's device link and opens the trial with it attached. cmem.ai starts the
-    // trial first either way (account-first), then goes straight on to connecting this computer, so a failed or
-    // expired device link never blocks the trial: the checkout screen then offers the direct trial link.
-    const open = next === 'checkout'
-    telemetry.action('choose_memory', { branch, branch_confirmed: false }, offer)
+    telemetry.action('choose_memory')
     try {
       const success = await handOff(async () => {
-        // Only a running installer opens the trial, and its terminal may have closed. This starts one again, and does
-        // nothing while one runs. A failed start is saved as "Setup stopped.", where the direct trial link is offered.
-        if (open) await source.resume().catch(() => {})
-        await source.choose({ branch, memoryBilling: 'existing', ...(offer ? { cloudSyncOffer: offer } : {}), ...(next === 'checkout' ? { shareWorkView: true } : {}) }, open)
-      }, 'choice_failed', 'Couldn’t save your storage choice.', () => submitChoice(branch, cloudSyncOffer))
+        await source.choose({ branch: 'home', memoryBilling: 'existing' })
+      }, 'choice_failed', 'Couldn’t save your storage choice.', submitChoice)
       if (!success) return
-      const committed = { branch, branch_confirmed: true }
       setBranchConfirmed(true)
-      telemetry.action('choice_committed', committed, offer)
-      if (open) {
-        setCheckoutAsked(true)
-        telemetry.action('open_checkout', committed, offer)
-      }
-      update({ branch, cloudSyncOffer, memoryBilling: 'existing', revealContinued: true, choiceContinued: true, checkoutReviewed: false, finishTools: initialTools(branch), setupComplete: false }, next)
+      telemetry.action('choice_committed', { branch: 'home', branch_confirmed: true })
+      update({ branch: 'home', memoryBilling: 'existing', revealContinued: true, choiceContinued: true, finishTools: initialTools(), setupComplete: false }, nextAfterChoice())
     } finally {
       choicePending.current = false
       setSavingChoice(false)
@@ -302,45 +218,16 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
     setRequested('launch')
   }
 
-  // On The Go: the press asks the terminal to open checkout. The page says it is waiting from the moment the ask is
-  // accepted, before the installer's first report arrives.
-  const [checkoutAsked, setCheckoutAsked] = useState(false)
-  const openCheckout = async (): Promise<void> => {
-    telemetry.action('open_checkout', undefined, setupCloudSyncOffer(flow))
-    if (await handOff(() => source!.checkout(), 'checkout_failed', 'Couldn’t open checkout.', openCheckout)) setCheckoutAsked(true)
-  }
-  const startImport = async (): Promise<void> => {
-    // A run the worker already reports running (found after a reload) is not started again: the worker answers with
-    // that run and the page shows its progress. Only a press that can start one counts as a start.
-    if (!historyImportRunning(data.historyImport?.state ?? 'idle')) telemetry.action('start_import')
-    if (await handOff(() => source!.startHistoryImport(), 'import_failed', 'Couldn’t start the import.', startImport)) update({ importStatus: 'running' }, 'import')
-  }
-  // Stop import: the worker ends the upload at once and answers with the stopped run, which takes the page back to
-  // Finish Setup (above), or keeps it there when the Stop was pressed on Finish Setup's running line. The button says it
-  // is stopping until then; a refusal stays on the screen it was sent from, with Try again.
-  const [stoppingImport, setStoppingImport] = useState(false)
-  const stopPending = useRef(false)
-  const stopImport = async (): Promise<void> => {
-    if (stopPending.current) return
-    stopPending.current = true
-    setStoppingImport(true)
-    try { await handOff(() => source!.stopHistoryImport(), null, 'Couldn’t stop the import.', stopImport) }
-    finally { stopPending.current = false; setStoppingImport(false) }
-  }
-
   // A failed handoff can restart its installer and retry the current choice from this page.
   const installerFailed = data.installer?.stage === 'failed'
   const [retryingSetup, setRetryingSetup] = useState(false)
   const retrySetup = async () => {
     if (!source || retryingSetup) return
     setRetryingSetup(true)
-    // The restarted installer starts a fresh hand-off with no checkout, so an earlier press must not read as opening.
-    setCheckoutAsked(false)
     // No "Try again" of its own: the "Retry setup" button right above it sends the same requests.
     await handOff(async () => {
       await source.resume()
-      const offer = setupCloudSyncOffer(flow)
-      await source.choose({ branch: flow.branch, memoryBilling: flow.memoryBilling, ...(offer ? { cloudSyncOffer: offer } : {}), ...(data.choice?.shareWorkView ? { shareWorkView: true } : {}) }, !!offer && !flow.alreadyPro)
+      await source.choose({ branch: flow.branch, memoryBilling: flow.memoryBilling })
     }, 'choice_failed', 'Couldn’t restart setup.')
     setRetryingSetup(false)
   }
@@ -358,38 +245,28 @@ export default function SetupPage({ onComplete }: { onComplete: () => void }) {
       const failed = telemetry.failure('installer_failed')
       try { await source!.configureInstall(selection) } catch (error) { failed(); throw error }
     }} onContinue={() => update({ installReview: false }, 'scan')} />,
-    scan: () => <ScanScreen scan={{ ...data.scan, improveProduct: improveProduct ?? data.scan.improveProduct }} organizingStep={data.extraction?.step ?? null} back={back}
-      onImproveProductChange={(checked) => void changeImproveProduct(checked)} onConfirmUpload={(upload, agents) => void confirmUpload(upload, agents)}
-      consentError={consentError} consentSending={consentSending} preferenceError={preferenceError}
+    scan: () => <ScanScreen scan={data.scan} organizingStep={data.extraction?.step ?? null} back={back}
       onRetry={() => void retryScan()} retrying={retrying} retryError={retryError}
       // Never while "Try again" is starting the scan (the button is dimmed then too): a skip would leave that new scan
       // running behind a Reveal that says it was skipped.
       onSkip={() => { if (!retryPending.current) update({ scanSkipped: true }, 'reveal') }}
       onContinueScan={() => void continueScan()} continueError={continueError} continuing={continuing}
       onContinue={() => update({ scanReview: false }, 'reveal')} />,
-    reveal: () => <RevealScreen agents={data.scan.agents} reveal={data.reveal} extraction={data.extraction} uploadedAgents={data.scan.uploadedAgents} recentPrompts={data.recentPrompts} hostedNotice={data.scan.hostedNotice}
+    reveal: () => <RevealScreen agents={data.scan.agents} reveal={data.reveal} extraction={data.extraction} recentPrompts={data.recentPrompts}
       scanComplete={scanComplete} installedAgentCount={data.install?.status === 'ready' ? data.install.selection?.agents.length : undefined}
-      skipped={flow.scanSkipped && !scanComplete} back={savingChoice ? null : back} busy={savingChoice}
-      onStartTrial={!flow.alreadyPro && !data.choice ? () => void submitChoice('go', DEFAULT_CLOUD_SYNC_OFFER) : undefined}
+      skipped={flow.scanSkipped && !scanComplete} back={savingChoice ? null : back}
       onContinue={() => update({ revealContinued: true }, 'choice')} />,
-    choice: () => <ChoiceScreen branch={flow.branch} cloudSyncOffer={flow.cloudSyncOffer} alreadyPro={flow.alreadyPro} saving={savingChoice} back={back} onChoose={(branch, offer) => void submitChoice(branch, offer)} />,
-    // A paid checkout reached by Back goes on to Finish Setup without asking for checkout again.
-    checkout: () => <CheckoutScreen checkout={data.checkout} cloudSyncOffer={flow.cloudSyncOffer} legacyHosted={flow.memoryBilling === 'hosted'} setupFlowId={setupFlowId} asked={checkoutAsked} installerStopped={installerFailed} back={back}
-      onOpen={() => void openCheckout()} onContinue={() => setRequested('finish-setup')} />,
+    choice: () => <ChoiceScreen saving={savingChoice} back={back} onChoose={() => void submitChoice()} />,
     'finish-setup': () => (
-      <FinishSetupScreen branch={flow.branch} tools={tools} selected={flow.finishTools} onSelect={(finishTools) => update({ finishTools })}
-        history={flow.branch === 'go' && historyAvailable ? data.history : null} importStatus={flow.importStatus}
-        importResult={data.historyImport} back={back}
-        stoppingImport={stoppingImport} onStopImport={() => void stopImport()}
-        onImport={() => void startImport()}
-        onContinue={() => void finishSetup()} />
+      <FinishSetupScreen tools={tools} selected={flow.finishTools} onSelect={(finishTools) => update({ finishTools })}
+        back={back} onContinue={() => void finishSetup()} />
     ),
-    import: () => <ImportScreen progress={data.historyImport} back={back} stopping={stoppingImport} onStop={() => void stopImport()} />,
     launch: () => <LaunchScreen tools={pickedTools} back={back} onDone={() => setRequested('workspace')} />,
-    workspace: () => <WorkspaceScreen suggestions={data.suggestions} handoff={handoff} branch={flow.branch} saveHandoff={source!.saveHandoff} back={back} search={(query) => source!.search(query)} keepNote={(record, text) => source!.keepNote(record, text)} forgetNote={(id) => source!.forgetNote(id)} onContinue={() => void finishAll()} />,
+    workspace: () => <WorkspaceScreen suggestions={data.suggestions} handoff={handoff} saveHandoff={source!.saveHandoff} back={back} search={(query) => source!.search(query)} keepNote={(record, text) => source!.keepNote(record, text)} forgetNote={(id) => source!.forgetNote(id)} onContinue={() => void finishAll()} />,
   }
 
   const connectionFailure = connectionFailureAbove(data, step)
+  void setupFlowId
 
   return (
     <div className="cmem-setup" data-step={step}>

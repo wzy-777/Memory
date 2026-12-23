@@ -120,11 +120,6 @@ describe('prompt readers on recorded transcript lines', () => {
     expect(result.ownerPrompts.find(prompt => prompt.agent === 'gemini-cli')).toMatchObject({ sessionId: 'gem-1', cwd: '/work/gamma' });
   });
 
-  it('Antigravity CLI: keeps typed history entries inside the window, drops built-in slash commands', async () => {
-    const result = await scan();
-    expect(texts(result.ownerPrompts, 'antigravity-cli')).toEqual(['/ponytail:ponytail-audit', 'make running experiments easier to follow']);
-  });
-
   it('OpenCode: keeps typed text parts of top-level sessions, drops synthetic parts and subagent sessions', async () => {
     const result = await scan();
     expect(texts(result.ownerPrompts, 'opencode')).toEqual(['rename delta to epsilon']);

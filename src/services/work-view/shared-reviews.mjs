@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson } from '../sync/CanonicalContent.js';
+import { canonicalJson } from '../../shared/canonical-content.js';
 import { readEvidence } from './agent-view.mjs';
 import { stableEvidenceRef, resolveEvidenceRef, sharedProjectKey, sharedPublishedUrl, isSharedProjectionValue } from './shared-projection.mjs';
 import { publishSharedRecords, readSharedRecords } from './shared-record-store.mjs';

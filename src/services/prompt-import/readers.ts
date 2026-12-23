@@ -3,8 +3,8 @@
  * user typed, and which text the agent wrote (for the agent-written check).
  * Readers only read. The Claude Code and Codex rules are a line-by-line port of
  * `plugin/skills/owner-goals/scripts/export_owner_prompts.py` (`read_owner_typed_prompts`,
- * `read_agent_authored_text`); the Gemini CLI, Antigravity CLI and OpenCode rules
- * follow those agents' files as found on a real machine (see each reader).
+ * `read_agent_authored_text`); the Gemini CLI and OpenCode rules follow those
+ * agents' files as found on a real machine (see each reader).
  */
 
 import { Database } from 'bun:sqlite';
@@ -21,7 +21,7 @@ import { logger } from '../../utils/logger.js';
 import { scanZstdFramesInFileAsync } from '../transcripts/zstd-frames.js';
 import { streamRows } from '../sqlite/stream-rows.js';
 
-export type PromptAgentId = 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity-cli' | 'opencode';
+export type PromptAgentId = 'claude-code' | 'codex' | 'gemini-cli' | 'opencode';
 
 export interface TypedPrompt {
   agent: PromptAgentId;
@@ -590,44 +590,6 @@ export function createGeminiCliReader(): AgentPromptReader {
 }
 
 // ---------------------------------------------------------------------------
-// Antigravity CLI: ~/.gemini/antigravity-cli/history.jsonl, one line per typed
-// entry: {display, timestamp (ms), workspace, conversationId?, type?}.
-// `type: "slash_command"` lines are built-in commands (/model, /resume).
-
-export function createAntigravityCliReader(): AgentPromptReader {
-  return {
-    id: 'antigravity-cli',
-    label: 'Antigravity CLI',
-    platformSource: 'antigravity-cli',
-    locate(homeDirectory) {
-      const history = source(join(homeDirectory, '.gemini', 'antigravity-cli', 'history.jsonl'));
-      return { detected: existsSync(join(homeDirectory, '.gemini', 'antigravity-cli')), sources: presentSources([history]) };
-    },
-    async readPrompts(transcript, sink, sinceEpochMs) {
-      for await (const line of readLines(transcript.path)) {
-        const record = parseLine(line);
-        if (!record || typeof record !== 'object' || record.type === 'slash_command') continue;
-        const text = typeof record.display === 'string' ? record.display.trim() : '';
-        const at = typeof record.timestamp === 'number' ? record.timestamp : isoToEpochMs(record.timestamp);
-        if (!text || at === null || at < sinceEpochMs) continue;
-        const sessionId = typeof record.conversationId === 'string' && record.conversationId ? record.conversationId : 'antigravity-history';
-        sink.session(sessionId);
-        sink.prompt({
-          agent: 'antigravity-cli',
-          sessionId,
-          nativePromptId: `history-${at}`,
-          at,
-          cwd: typeof record.workspace === 'string' ? record.workspace : null,
-          text,
-        });
-      }
-    },
-    // The history file holds only what was typed; there is no agent text in it.
-    async readAgentText() {},
-  };
-}
-
-// ---------------------------------------------------------------------------
 // OpenCode: ~/.local/share/opencode/opencode.db (SQLite, opened read-only).
 // V1 stores message roles and text in `message`/`part`; V2 stores typed user
 // text in `session_message`, with assistant content inline or in `session_part`.
@@ -781,5 +743,5 @@ export function createOpenCodeReader(): AgentPromptReader {
 }
 
 export function createPromptReaders(): AgentPromptReader[] {
-  return [createClaudeCodeReader(), createCodexReader(), createGeminiCliReader(), createAntigravityCliReader(), createOpenCodeReader()];
+  return [createClaudeCodeReader(), createCodexReader(), createGeminiCliReader(), createOpenCodeReader()];
 }

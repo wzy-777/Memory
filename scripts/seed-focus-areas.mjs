@@ -133,12 +133,13 @@ function option(args, name) {
 }
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
-// The worker's sync device id as CloudSync persisted it, read the way request-groups-cli.mjs reads it.
-const localDeviceIdOf = (dataDir) => SettingsDefaultsManager.loadFromFile(join(dataDir, 'settings.json'), true, { readOnly: true }).CLAUDE_MEM_CLOUD_SYNC_DEVICE_ID ?? '';
-
 function readFocusAt(dataDir) {
   const database = new Database(join(dataDir, 'claude-mem.db'), { readonly: true, create: false });
-  try { return readFocus(database, { localDeviceId: localDeviceIdOf(dataDir) }); } finally { database.close(); }
+  try {
+    let localDeviceId = '';
+    try { localDeviceId = database.prepare('SELECT device_id FROM local_work_view_identity WHERE singleton = 1').get()?.device_id ?? ''; } catch { /* no local identity yet */ }
+    return readFocus(database, { localDeviceId });
+  } finally { database.close(); }
 }
 
 async function post(body) {

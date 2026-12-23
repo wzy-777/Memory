@@ -8,7 +8,6 @@ import { renameWithWindowsRetry } from '../../shared/atomic-json.js';
 import { runSqliteFileJob, SqliteFileJobError } from './sqlite-file-job.js';
 import { openRestoreStagingLock } from './snapshot-staging.js';
 import { LATEST_SCHEMA_VERSION } from '../sqlite/connection.js';
-import { stageRestoreCatchUp } from '../sync/restore-catch-up.js';
 import { contextCacheDir, listContextCacheFiles } from '../../shared/context-cache.js';
 import {
   clearPendingRestore,
@@ -34,8 +33,6 @@ export interface SwapOptions {
    * (0 = fail at once). See applyPendingRestore for where the window comes from.
    */
   busyRetryWindowMs?: number;
-  /** The configured SyncHub, account and device for this restore. */
-  restoreCatchUpScope?: string;
 }
 
 /** Pause between "in use" retries: short next to the retry window, long next to a checkpoint. */
@@ -272,13 +269,6 @@ export async function swapDatabaseFromSnapshot(
     // replacing the healthy live database. The startup writer guard would
     // otherwise discover the incompatibility only after the swap committed.
     await runSqliteFileJob({ kind: 'standalone', target: stagedDb, maxSchemaVersion: LATEST_SCHEMA_VERSION });
-    // Keep the catch-up marker in the replacement file so the swap and its
-    // recovery boundary survive the same crash or restart.
-    {
-      using staged = new Database(stagedDb, { readwrite: true, create: false });
-      stageRestoreCatchUp(staged, options.restoreCatchUpScope);
-    }
-
     if (existsSync(dbPath)) {
       // Keep a byte-for-byte copy of the live db and its -wal before anything
       // opens them: opening a damaged database can make SQLite discard its
@@ -394,7 +384,7 @@ function invalidateSessionStartCache(): void {
 export async function applyPendingRestore(
   dbPath: string,
   backupsDir: string,
-  options: Pick<SwapOptions, 'busyRetryWindowMs' | 'restoreCatchUpScope'> = {},
+  options: Pick<SwapOptions, 'busyRetryWindowMs'> = {},
 ): Promise<LastRestoreResult | null> {
   let snapshot = '(unreadable restore marker)';
   let result: LastRestoreResult;

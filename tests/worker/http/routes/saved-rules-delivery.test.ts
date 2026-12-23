@@ -89,10 +89,10 @@ describe('saved rules over HTTP', () => {
 
   // The owner's decisions: nothing is added per prompt by default, and session start stays slim.
   it('changes no byte of any host\'s session start, and answers no prompt, unless the person turned it on', async () => {
-    // Every query shape a host sends: the CLI hooks, OpenCode/Pi/OMP (cwd only),
-    // Cursor (one project), the terminal preview, --full, and what a smart hook adds.
+    // Every query shape a host sends: the CLI hooks, OpenCode (cwd only),
+    // the terminal preview, --full, and what a smart hook adds.
     const shapes: Record<string, string | string[]>[] = [
-      ...['claude', 'codex', 'kimi', 'kiro', 'devin', 'antigravity-cli', 'mcode', 'zcode', 'windsurf', 'atomcode', 'muse-code', 'raw', 'omp', 'pi', 'opencode']
+      ...['claude', 'codex', 'kimi', 'kiro', 'devin', 'mcode', 'zcode', 'atomcode', 'muse-code', 'raw', 'opencode']
         .map(platformSource => ({ projects: 'old/web,org/web', platformSource, cwd: checkout })),
       { cwd: checkout }, { cwd: REMOTE_CWD }, { project: 'org/web' }, { projects: 'org/web', colors: 'true' }, { projects: 'org/web', full: 'true' },
       { projects: 'org/web', cwd: REMOTE_CWD, sessionId: 's', checkoutProject: ['org/web'], contextRestarted: 'true' },

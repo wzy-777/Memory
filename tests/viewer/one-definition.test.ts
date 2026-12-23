@@ -11,7 +11,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap(name => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path) : /\.tsx?$/.test(name) ? [path] : [];
 });
-const sources = files(VIEWER).map(path => ({ path: relative(VIEWER, path), text: readFileSync(path, 'utf-8') }));
+const sources = files(VIEWER).map(path => ({ path: relative(VIEWER, path).replaceAll('\\', '/'), text: readFileSync(path, 'utf-8') }));
 const where = (pattern: RegExp) => sources.filter(({ text }) => pattern.test(text)).map(({ path }) => path).sort();
 
 describe('one definition each', () => {

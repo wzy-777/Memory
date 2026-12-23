@@ -41,6 +41,6 @@ it('still merges in the CLI after a real refused loopback connection', async () 
   expect(report.received).toEqual([]);
   expect(report).toMatchObject({
     rejected: false, result: { ranIn: 'cli', mergedObservations: 1 },
-    row: { merged_into_project: 'work' }, newOperations: 1,
+    row: { merged_into_project: 'work' }, newOperations: 0,
   });
 }, 15000);

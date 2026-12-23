@@ -4,9 +4,8 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyImport, collectImportRows, observationSyncBodyBound, planImport, requestJson, runImportCommand, saveRequestBody, validateImportOptions, type ImportOptions } from '../../src/npx-cli/commands/import-memory.js';
+import { applyImport, collectImportRows, planImport, requestJson, runImportCommand, saveRequestBody, validateImportOptions, type ImportOptions } from '../../src/npx-cli/commands/import-memory.js';
 import { WORKER_JSON_BODY_LIMIT_BYTES } from '../../src/shared/worker-http-limits.js';
-import { CONTENT_BODY_MAX_BYTES } from '../../src/shared/cloud-sync-limits.js';
 import { MEMORY_SAVE_REFUSAL_REASONS } from '../../src/shared/memory-save-refusal.js';
 import { LOOKUP_ONLY_ALTERNATIVE_FINGERPRINT_KEY } from '../../src/shared/memory-save-replay.js';
 
@@ -19,7 +18,6 @@ const doc = (system: Record<string, unknown> = {}, content = 'Original document 
   system: { status: 'done', dreamingStatus: 'dreaming', memoryCount: 0, createdAt: '2026-11-01T00:00:00Z', updatedAt: '2026-11-01T00:00:00Z', ...system } });
 const pages = (...responses: unknown[]) => (async () => Response.json(responses.shift())) as typeof fetch;
 const failure = (promise: Promise<unknown>) => promise.then(() => '', (error: Error) => error.message);
-const syncBodyBytes = (note: Parameters<typeof observationSyncBodyBound>[0]) => Buffer.byteLength(JSON.stringify(observationSyncBodyBound(note)));
 
 /** A synthetic source key. It must reach the vendor fakes and nothing else. */
 const SYNTHETIC_SOURCE_KEY = 'synthetic-source-key-never-real';
@@ -221,25 +219,8 @@ describe('provider import contracts', () => {
     const fits = 'a'.repeat(1 + Math.floor((WORKER_JSON_BODY_LIMIT_BYTES - oneCharacter) / 2));
     expect(size(fits.length)).toBeGreaterThan(WORKER_JSON_BODY_LIMIT_BYTES - 2);
     expect(size(fits.length)).toBeLessThanOrEqual(WORKER_JSON_BODY_LIMIT_BYTES);
-    // Within the worker's limit, so the next limit, cloud sync's, is the one that refuses it.
-    expect(() => planImport([{ ...row(), memory: fits }], mem0)).toThrow('too large to sync');
     expect(() => planImport([{ ...row(), memory: fits + 'a' }], mem0)).toThrow(`Source record m1 needs a ${size(fits.length + 1)}-byte save request; the worker accepts at most ${WORKER_JSON_BODY_LIMIT_BYTES} bytes`);
     expect(() => planImport([{ ...row(), memory: fits }], { ...mem0, cwd: '/a-folder' })).toThrow('Source record m1 needs a');
-  });
-  test('a record cloud sync would refuse stops the import before any write, at the exact byte', () => {
-    // Each pad character adds one byte to the synced record: it is ASCII and kept once, in the source record.
-    const padded = (length: number) => ({ ...row('padded'), pad: 'x'.repeat(length) });
-    const bytesWith = (length: number) => syncBodyBytes(planImport([padded(length)], mem0).notes[0]);
-    const atLimit = CONTENT_BODY_MAX_BYTES - bytesWith(0);
-    expect(bytesWith(atLimit)).toBe(CONTENT_BODY_MAX_BYTES);
-    // Cloud sync refuses a body over CONTENT_BODY_MAX_BYTES, so one of exactly that size still syncs.
-    expect(planImport([padded(atLimit - 1)], mem0).notes).toHaveLength(1);
-    expect(planImport([padded(atLimit)], mem0).notes).toHaveLength(1);
-    const refused = () => planImport([row('first'), padded(atLimit + 1)], mem0);
-    expect(refused).toThrow(`Source record padded is too large to sync: as a synced record it can take up to ${CONTENT_BODY_MAX_BYTES + 1} bytes, and cloud sync refuses any record over ${CONTENT_BODY_MAX_BYTES} bytes`);
-    expect(refused).toThrow('no memories were written');
-    // 15.19.0 took 100,000 characters of any text; three-byte characters, counted twice, cannot sync at that length.
-    expect(() => planImport([{ ...row(), memory: '日'.repeat(50_000) }], mem0)).toThrow('too large to sync');
   });
   test('every page asks for the vendor maximum, and a page over the largest parseable response stops the import', async () => {
     const urls: URL[] = [];

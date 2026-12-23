@@ -183,60 +183,38 @@ function FocusAreaRows({ reveal, loading, workLoading, incomplete, emptyMessage,
 }
 
 /** The first payoff is the same saved focus areas as My Work. Areas and their work land independently. */
-export function RevealScreen({ agents, reveal, extraction, uploadedAgents, recentPrompts, hostedNotice, scanComplete = false, installedAgentCount = 0, skipped = false, back, onContinue, onStartTrial, busy }: {
-  agents: SetupScanAgent[]; reveal: RevealSets; extraction: SetupExtraction | null; uploadedAgents: string[] | null; recentPrompts: SetupRecentPrompt[]; hostedNotice?: string | null
+export function RevealScreen({ agents, reveal, extraction, recentPrompts, scanComplete = false, installedAgentCount = 0, skipped = false, back, onContinue }: {
+  agents: SetupScanAgent[]; reveal: RevealSets; extraction: SetupExtraction | null; recentPrompts: SetupRecentPrompt[]
   scanComplete?: boolean
   installedAgentCount?: number
   /** The person skipped the scan after it stopped. */
   skipped?: boolean
   back?: SetupBack | null
   onContinue: () => void
-  onStartTrial?: () => void
-  busy?: boolean
 }) {
   const { t, locale } = useI18n()
-  // The results came only from the tools the person chose to upload.
-  const withPrompts = agents.filter((agent) => agent.prompts > 0 && (!uploadedAgents || uploadedAgents.includes(agent.id)))
+  const withPrompts = agents.filter((agent) => agent.prompts > 0)
   const promptCount = withPrompts.reduce((sum, agent) => sum + agent.prompts, 0)
-  // The person kept everything local and no earlier run left results: say that instead of promising knowledge that
-  // was never built. This reads the recorded answer, because an upload can also come back with nothing to show.
   const hasResults = !!(reveal.focusAreas?.length || reveal.goals?.length || reveal.work?.length || reveal.rules?.length || reveal.requests?.length)
   const promptsOnly = extraction?.state === 'waiting-for-agent' && !hasResults
   const finished = extraction?.state === 'ok' || extraction?.state === 'failed'
   const hasHistory = agents.some(agent => agent.prompts > 0) || recentPrompts.length > 0
-  const keptLocal = uploadedAgents?.length === 0 && hasHistory && !hasResults
   const freshInstall = scanComplete && !hasHistory && !hasResults && !reveal.requestReadErrorCount
     && extraction?.state !== 'running' && extraction?.state !== 'failed'
   const hasDetails = !!(reveal.work?.length || reveal.rules?.length || (!reveal.focusAreas?.length && reveal.goals?.length) || reveal.requestReadErrorCount)
-  const firstArea = reveal.focusAreas?.find(area => area.name.trim())?.name
-  const nextSessionCopy = freshInstall
-    ? t('With Cloud Sync, your next agent can pick up where you left off, even on another device.')
-    : t('Pick up your next session in another agent or on another device.')
-  const continueRow = onStartTrial ? (
-    <div className="reveal-trial">
-      <p>{firstArea ? interpolate(t('Pick up {area} in another agent or on another device.'), { area: firstArea })
-        : hasResults || promptCount > 0 ? t('Pick up this work in another agent or on another device.')
-        : nextSessionCopy}</p>
-      <small>{t('No card needed for your first 30 days. Continue for $12/month if you choose.')}{' '}
-        {t('Sync saved prompts, memories and summaries to your private account, along with Work View groups, progress, reviews and published links.')}</small>
-      <SetupActions back={back}>
-        <SetupButton busy={busy} onClick={onStartTrial}>{t('Try Cloud Sync free for 30 days')} <ArrowRightIcon aria-hidden="true" /></SetupButton>
-        <SetupButton look="text" disabled={busy} onClick={onContinue}>{t('Annual or local setup')}</SetupButton>
-      </SetupActions>
-    </div>
-  ) : (
+  const continueRow = (
     <SetupActions back={back} className="is-bar">
-      <SetupButton onClick={onContinue}>{t('Continue')} <ArrowRightIcon aria-hidden="true" /></SetupButton>
+      <SetupButton onClick={onContinue}>{t('Continue')}</SetupButton>
     </SetupActions>
   )
-  if (freshInstall || keptLocal || ((hostedNotice || skipped) && !hasResults)) {
+  if (freshInstall || (skipped && !hasResults)) {
     const title = freshInstall && installedAgentCount > 0
       ? interpolate(installedAgentCount === 1 ? t('{count} agent is set up') : t('{count} agents are set up'), { count: installedAgentCount })
       : t('Start with your next session')
     return (
       <section aria-labelledby="reveal-title">
         <PageHeading id="reveal-title" title={title}
-          lead={hostedNotice ? t(hostedNotice) : t('Your agents can build memory as you work.')} />
+          lead={t('Your agents can build memory as you work.')} />
         {continueRow}
       </section>
     )
@@ -253,10 +231,7 @@ export function RevealScreen({ agents, reveal, extraction, uploadedAgents, recen
 
   return (
     <section aria-labelledby="reveal-title">
-      <PageHeading id="reveal-title" title={t('Your recent work')}
-        lead={hostedNotice ? undefined : leadText} />
-      {hostedNotice && <p className="scan-status" role="status">{t(hostedNotice)}</p>}
-      {onStartTrial && continueRow}
+      <PageHeading id="reveal-title" title={t('Your recent work')} lead={leadText} />
       {extraction?.state === 'failed' && <p className="reveal-notice" role="status">{t('Couldn’t finish connecting your work. You can continue with what’s here.')}</p>}
       {promptsOnly && <p className="reveal-notice" role="status">{t('Your conversations are saved. Focus areas need an available agent; you can continue setup now.')}</p>}
       {promptsOnly ? <PromptsOnly agents={withPrompts} recentPrompts={recentPrompts} /> : (
@@ -278,7 +253,7 @@ export function RevealScreen({ agents, reveal, extraction, uploadedAgents, recen
           </CollapsibleContent>}
         </Collapsible>
       )}
-      {!onStartTrial && continueRow}
+      {continueRow}
     </section>
   )
 }

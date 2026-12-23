@@ -214,7 +214,7 @@ failOnCiWithoutChrome('CI requires Chrome or Chromium for the conversation row r
         // Use the real adapter so an HTTP refusal must survive all the way to the composer. A refused
         // retry says nothing about the original attempt. A refused first Send never needs a new-turn choice.
         phase = 'refused-send';
-        const refuse = createLocalSource({ hostname: 'localhost', fetchImpl: async () =>
+        const refuse = createLocalSource({ fetchImpl: async () =>
           Response.json({ error: 'Already answering.' }, { status: 409 }) }).continueConversation;
         const refuseLast = () => {
           const last = sends.at(-1);

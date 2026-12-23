@@ -267,7 +267,7 @@ export function runHookCommand(extraArgs: string[] = []): void {
   });
 
   child.on('error', (error) => {
-    console.error(styleText('red', `Failed to start Cursor hook forwarding: ${error.message}`));
+    console.error(styleText('red', `Failed to start hook forwarding: ${error.message}`));
     process.exit(1);
   });
 

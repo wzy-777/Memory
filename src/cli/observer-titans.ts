@@ -17,7 +17,7 @@ Preview counts for historical user and assistant exchanges across all local proj
 --apply saves TITANS observations using a locally installed Ollama model. Use --model to select one.
 --apply --max-paid-sends N sends historical user and assistant words to your configured observer
 provider and may incur charges. The cap is 1 to ${HARD_CAP_RECOVERY_MAX_PAID_SENDS} sends per run. Long turns can use several sends.
---limit N stops after N completed turns. Saved observations follow your Cloud Sync settings.
+--limit N stops after N completed turns.
 Requires a running local worker. Progress goes to stderr and the final JSON report goes to stdout.`;
 
 class CliError extends Error {}

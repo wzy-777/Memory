@@ -153,7 +153,7 @@ export function corpusUsageProperties(input: CorpusUsageInput): Record<string, s
 export const MCP_TOOL_FEATURES = [
   'work_state_write', 'dumb_search', 'save_memory', 'important_workflow', 'search', 'timeline',
   'get_observations', 'get_tool_uses', 'get_review_stack', 'import_review_cards', 'work_state_read',
-  'team_brief', 'team_search', 'session_start_context', 'observation_add', 'observation_record_event',
+  'session_start_context', 'observation_add', 'observation_record_event',
   'observation_search', 'observation_context', 'observation_generation_status', 'smart_search',
   'smart_unfold', 'smart_outline', 'build_corpus', 'list_corpora', 'prime_corpus', 'query_corpus',
   'rebuild_corpus', 'reprime_corpus',
@@ -183,10 +183,10 @@ const CLI_SKIP = new Set([
 ]);
 
 const CLI_COMMANDS = new Set([
-  'repair', 'stop', 'restart', 'status', 'doctor', 'prune', 'teambrain', 'server',
-  'antigravity-cli', 't3code', 'pi', 'gemini', 'kimi', 'hermes', 'imessage', 'gbrain', 'aider',
+  'repair', 'stop', 'restart', 'status', 'doctor', 'prune', 'server',
+  't3code', 'gemini', 'kimi', 'imessage', 'gbrain', 'aider',
   'devin', 'zcode', 'kiro', 'mcode', 'muse-code', 'atomcode', 'grok', 'worker', 'search', 'mcp', 'adopt',
-  'project', 'cleanup', 'backup', 'restore', 'transcript', 'memory', 'messages', 'sync', 'import',
+  'project', 'cleanup', 'backup', 'restore', 'transcript', 'memory', 'messages', 'import',
 ]);
 
 export function cliCommandFeature(command: string): string | null {
@@ -235,8 +235,6 @@ export function workerFeature(method: string, path: string): string | null {
     || route.startsWith('/api/sessions/')
   )) return 'memory_delete';
   if (verb === 'POST' && route === '/api/processing') return 'processing_repair';
-  if (verb === 'POST' && route === '/api/teambrain/search') return 'team_search';
-  if (verb === 'GET' && route === '/api/teambrain/brief') return 'team_brief';
   if (verb === 'GET' && (route === '/api/timeline' || route === '/api/timeline/by-query')) return 'timeline';
   if (verb === 'POST' && route === '/api/dumb-search') return 'dumb_search';
   if (verb === 'POST' && route === '/api/observations/batch') return 'observations_read';
@@ -247,12 +245,9 @@ export function workerFeature(method: string, path: string): string | null {
   if (verb === 'GET' && (route === '/api/context/recent' || route === '/api/context/preview')) return 'context_read';
   if (verb === 'POST' && route === '/api/advisor-calls') return 'advisor';
   if (verb === 'POST' && route === '/api/logs/clear') return 'logs_clear';
-  if (verb === 'POST' && route === '/api/sync/setup/import-prompts') return 'sync_import';
-  if (verb === 'POST' && route.startsWith('/api/sync/recovery')) return 'sync_recovery';
   if (verb === 'POST' && route === '/api/work-view/review') return 'work_review';
   if (verb === 'POST' && route === '/api/work-view/rules/load-in-claude-code') return 'work_rules_load';
   if (verb === 'POST' && route === '/api/work-view/rules') return 'work_rules';
-  if (verb === 'POST' && route.startsWith('/api/work-view/focus/share')) return 'work_share';
   if (verb === 'POST' && route.startsWith('/api/work-view/focus')) return 'work_focus';
   if (verb === 'POST' && route === '/api/work-view/suggestions') return 'work_suggestion';
   if (verb === 'POST' && route === '/api/work-view/refresh') return 'work_refresh';

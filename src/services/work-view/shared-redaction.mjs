@@ -1,4 +1,4 @@
-import { canonicalJson, sha256Base64Url } from '../sync/CanonicalContent.js';
+import { canonicalJson, sha256Base64Url } from '../../shared/canonical-content.js';
 import { getRedactionConfig, redactJsonStrings } from '../../utils/redaction.js';
 import { parseSharedRow, sharedEntryRef, SHARED_WORK_MAX_VALUE_BYTES } from './shared-records.mjs';
 import { focusIdFor, isReviewStackValue } from './review-stack-schema.js';

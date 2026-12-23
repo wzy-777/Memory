@@ -34,7 +34,7 @@ export interface WorkState {
   freshlyUpdatedIds: Set<string>
   /**
    * The newest change in the models this screen showed (update-queue.ts requestChanges), while its request is in the
-   * model; null before any. A Team row's status riffle reads it (components/request-rows.tsx ListStatus).
+   * model; null before any. A row's status riffle reads it (components/request-rows.tsx ListStatus).
    */
   latestChange: RequestChange | null
   sourceKind: WorkDataSource['sourceKind'] | null
@@ -72,7 +72,7 @@ export interface WorkSlice {
   refreshWork: () => Promise<{ state: string }>
   /**
    * The active source, when it can continue a conversation from this page; null when it can't. Only the page this
-   * computer's worker serves can run a CLI here, so sample data and a cloud-served page answer null.
+   * computer's worker serves can run a CLI here, so sample data answers null.
    */
   conversationContinuationSource: () => ConversationContinuationSource | null
   /** Sample mode only: replace one fixture request everywhere. */
@@ -89,8 +89,6 @@ export type Page = 'setup' | 'app'
 export type Section = typeof WORK_VIEW_SECTIONS[number]
 export type WorkSort = 'attention' | 'started' | 'progress'
 export type FocusArtwork = 'full' | 'compact' | 'off'
-export interface Workspace { mode: 'home' | 'web'; team: boolean; connected: boolean }
-
 /**
  * Where the window scrolls once the page has drawn the place the person went to (App.tsx, lib/scroll-ask.ts), one ask
  * per move: a new page from its top (or at an element it names: a rule Find work opened), Back, Forward and a reload
@@ -147,8 +145,6 @@ export interface ViewState {
   rulesWords: string | null
   /** The last move's scroll, once its page has drawn; each move asks with a new `sequence` (App.tsx runs it once). */
   scrollAsk: { sequence: number; target: ScrollTarget } | null
-  /** Sample mode's place and TeamBrain switches. Outside sample mode the place comes from the source. */
-  workspace: Workspace
   showSpec: boolean
   /** Decision G8: the person's own choice, saved for My Work and Memory alike (src/ui/theme-choice.ts). */
   theme: ThemeChoice
@@ -231,7 +227,6 @@ export interface ViewSlice {
   startSetup: () => void
   finishSetup: () => void
   reportOpen: () => void
-  setWorkspace: (change: Partial<Workspace>) => void
   setShowSpec: (showSpec: boolean) => void
   /** Saves the choice; the address's `?theme=` stops overriding it for the rest of the visit. */
   setTheme: (theme: ThemeChoice) => void

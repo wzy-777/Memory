@@ -186,12 +186,12 @@ describe('skill_invoked from session-init slash prompts', () => {
 
     store = new SessionStore(new Database(':memory:'));
     const routes = new SessionRoutes(
-      { getSession: () => undefined, setSessionMode: () => false } as any,
+      { getSession: () => undefined, setSessionMode: () => false, initializeSession: () => ({ project: 'claude-mem' }) } as any,
       { getSessionStore: () => store, getCloudSync: () => null } as any,
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
+      { broadcastNewPrompt: () => {}, broadcastSessionStarted: () => {} } as any,
       {} as any,
       {} as any,
     );
@@ -250,7 +250,7 @@ describe('skill_invoked from session-init slash prompts', () => {
       contentSessionId: 'slash-session-1',
       project: 'claude-mem',
       prompt: '/mem-search how did we do auth last time?',
-      platformSource: 'cursor',
+      platformSource: 'claude-code',
     });
 
     expect(response.ok).toBe(true);
@@ -259,7 +259,7 @@ describe('skill_invoked from session-init slash prompts', () => {
     expect(props.skill_id).toBe('mem-search');
     expect(props.skill_source).toBe('first_party');
     expect(props.skill_trigger).toBe('prompt');
-    expect(props.ide).toBe('cursor');
+    expect(props.ide).toBe('claude');
     expect(JSON.stringify(props)).not.toContain('how did we do auth');
     expect(JSON.stringify(props)).not.toContain('last time');
   });
@@ -269,7 +269,7 @@ describe('skill_invoked from session-init slash prompts', () => {
       contentSessionId: 'slash-session-2',
       project: 'claude-mem',
       prompt: '/foo please leak this secret path /Users/alice',
-      platformSource: 'cursor',
+      platformSource: 'claude-code',
     });
 
     expect(response.ok).toBe(true);
@@ -283,7 +283,7 @@ describe('skill_invoked from session-init slash prompts', () => {
       contentSessionId: 'slash-session-3',
       project: 'claude-mem',
       prompt: 'can you /mem-search later?',
-      platformSource: 'cursor',
+      platformSource: 'claude-code',
     });
 
     expect(response.ok).toBe(true);
@@ -298,7 +298,7 @@ describe('skill_invoked from session-init slash prompts', () => {
       contentSessionId: 'image-first-session',
       project: 'claude-mem',
       prompt: '[media prompt]',
-      platformSource: 'cursor',
+      platformSource: 'claude-code',
     });
     const mediaResult = await mediaResponse.json() as { sessionDbId: number; promptNumber: number };
 
@@ -310,7 +310,7 @@ describe('skill_invoked from session-init slash prompts', () => {
       contentSessionId: 'image-first-session',
       project: 'claude-mem',
       prompt: 'the first real prompt',
-      platformSource: 'cursor',
+      platformSource: 'claude-code',
     });
     const realPromptResult = await realPromptResponse.json() as { sessionDbId: number; promptNumber: number };
 

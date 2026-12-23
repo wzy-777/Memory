@@ -5,8 +5,6 @@ import {
 } from '../../helpers/chrome-devtools';
 import { LOG_COMPONENT_KEYS, LOG_SEVERITIES, severityCount, type LogLevel } from '../../../src/ui/viewer/utils/logs-display';
 import { COMPONENT_WORDS, SEVERITY_WORDS } from '../../../src/ui/viewer/components/LogsPage';
-import { createGate, SESSION_COOKIE } from '../../../services/viewer-host/src/gate';
-import { signToken } from '../../../services/viewer-host/src/token';
 
 failOnCiWithoutChrome('CI requires Chrome for the logs page checks.');
 
@@ -60,22 +58,14 @@ interface Worker {
   liveReady: Promise<void>;
 }
 
-// The Fly host's own gate (services/viewer-host/src/gate.ts), in front of the fake worker for `refuse`: the owner's
-// signed-in read of /api/logs gets exactly what the gate sends there (403, its JSON reason, no status text of its own).
-const GATE_SECRET = 'x'.repeat(40);
-const GATE_OWNER = 'user-owner';
-const GATE_ORIGIN = 'https://viewer.example';
-function readThroughGate(request: Request, workerOrigin: string): Promise<Response> {
-  const gate = createGate({ ownerUserId: GATE_OWNER, secret: GATE_SECRET, upstreamOrigin: workerOrigin, publicOrigin: GATE_ORIGIN,
-    signInUrl: 'https://cmem.example/work', fetchImpl: () => { throw new Error('the gate must refuse this read, not forward it'); } });
-  const session = signToken(GATE_SECRET, { sub: GATE_OWNER, aud: 'session', exp: Math.floor(Date.now() / 1000) + 3600 });
-  return gate(new Request(new URL(new URL(request.url).pathname, GATE_ORIGIN), { headers: { Cookie: `${SESSION_COOKIE}=${session}` } }));
+/** A refused local read: 403 with the worker's JSON words and no status text. */
+function readThroughGate(_request: Request, _workerOrigin: string): Promise<Response> {
+  return Promise.resolve(Response.json({ error: 'This works only on your own computer.' }, { status: 403 }));
 }
 
 /**
  * `holdFirstRead` keeps the first read unanswered until the page has recorded what it says meanwhile (it asks for
- * /loading-seen), so the check never races the page's own read time limit. `refuse` answers every read through the
- * Fly host's gate.
+ * /loading-seen), so the check never races the page's own read time limit. `refuse` answers every read with a refusal.
  */
 function startWorker(script: string, holdFirstRead: boolean, initialBody: object, refuse = false): { worker: Worker; ready: Promise<void> } {
   let markReady!: () => void;
@@ -461,7 +451,7 @@ const shownMessages = `[...document.querySelectorAll('.mem-log-message')].map(me
   }
 }, LOGS_PAGE_TEST_TIMEOUT_MS);
 
-(chromeExecutablePath ? it : it.skip)('says the logs could not be read and the gate\'s reason when the read is refused, with no counts, no empty list and no Clear (the Fly host)', async () => {
+(chromeExecutablePath ? it : it.skip)('says the logs could not be read and the refusal reason when the read is refused, with no counts, no empty list and no Clear', async () => {
   let opened: Awaited<ReturnType<typeof openPage>> | undefined;
   try {
     opened = await openPage(1440, 900, false, {}, true);
@@ -476,7 +466,7 @@ const shownMessages = `[...document.querySelectorAll('.mem-log-message')].map(me
       empty: document.body.textContent.includes('No logs available yet.'),
       clear: ${action('Clear logs…')}.getAttribute('aria-disabled'),
     })`)).toEqual({
-      // The gate's own words from its body: over HTTP/2 (Fly) a refusal has no status text to show.
+      // The worker's own words from its body; no status text is needed.
       alert: 'Failed to fetch logs: This works only on your own computer.',
       lead: false,
       levels: SEVERITY_ENGLISH,

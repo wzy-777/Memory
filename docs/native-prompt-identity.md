@@ -33,5 +33,4 @@ normalization for callers without a native ID stays unchanged.
 
 Callers without this optional field retain the existing ten-second same-text
 deduplication. Other integrations are unchanged until their native turn contract
-is verified. The Hermes provider requires the echoed identity before admitting
-tool results, and carries the exact Hermes `turn_id` as the key.
+is verified.

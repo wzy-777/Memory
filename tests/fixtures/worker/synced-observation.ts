@@ -1,15 +1,19 @@
 import type { SessionStore } from '../../../src/services/sqlite/SessionStore.js';
-import { SyncApply } from '../../../src/services/sync/SyncApply.js';
 
-/** Deliver one observation of `memorySessionId` the way Cloud Sync does before any prompt of it arrives. */
+/** Seed a remote session stub and observation for `memorySessionId`, as Cloud Sync used to leave them. */
 export function applySyncedObservation(store: SessionStore, memorySessionId: string, project: string): void {
   const createdAtEpoch = 1751328000000;
-  new SyncApply(store.db, { deviceId: 'this-device', now: () => createdAtEpoch } as any).applyOps([{
-    seq: '1', kind: 'observation', origin_device: 'other-device', origin_id: '11', rev: '1', server_ts: createdAtEpoch,
-    body: JSON.stringify({
-      memory_session_id: memorySessionId, project, text: null, type: 'discovery', title: 'Synced earlier', subtitle: null,
-      facts: '[]', narrative: 'n', concepts: '[]', files_read: '[]', files_modified: '[]', prompt_number: 9,
-      discovery_tokens: 0, content_hash: 'synced', created_at: new Date(createdAtEpoch).toISOString(), created_at_epoch: createdAtEpoch,
-    }),
-  }] as any, { epoch: 'e' } as any);
+  const createdAt = new Date(createdAtEpoch).toISOString();
+  store.db.prepare(`
+    INSERT INTO sdk_sessions
+      (content_session_id, memory_session_id, project, platform_source, user_prompt, started_at, started_at_epoch, status)
+    VALUES (?, ?, ?, 'claude', NULL, ?, ?, 'completed')
+  `).run(memorySessionId, memorySessionId, project, createdAt, createdAtEpoch);
+  store.db.prepare(`
+    INSERT INTO observations (
+      memory_session_id, project, text, type, title, subtitle, facts, narrative, concepts,
+      files_read, files_modified, prompt_number, discovery_tokens, content_hash,
+      created_at, created_at_epoch, origin_device_id, origin_local_id, sync_rev
+    ) VALUES (?, ?, NULL, 'discovery', 'Synced earlier', NULL, '[]', 'n', '[]', '[]', '[]', 9, 0, 'synced', ?, ?, 'other-device', '11', '1')
+  `).run(memorySessionId, project, createdAt, createdAtEpoch);
 }

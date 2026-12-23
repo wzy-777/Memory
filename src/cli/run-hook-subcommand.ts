@@ -23,7 +23,7 @@ export async function runHookSubcommand(platform: string | undefined, event: str
 
   if (!platform || !event) {
     console.error('Usage: claude-mem hook <platform> <event>');
-    console.error('Platforms: claude-code, codex, cursor, antigravity-cli, raw');
+    console.error('Platforms: claude-code, codex, raw');
     console.error('Events: context, session-init, observation, summarize, user-message');
     process.exit(1);
   }

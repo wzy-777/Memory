@@ -241,7 +241,7 @@ describe('work-state capture boundary', () => {
 
   it('keeps queued direct-host tool timing separate from the prompt insertion time', async () => {
     await withRoutes(async port => {
-      const base = { contentSessionId: 'delayed-live-init', platformSource: 'pi', cwd: '/tmp/telemetry-work', project: 'telemetry-work' };
+      const base = { contentSessionId: 'delayed-live-init', platformSource: 'opencode', cwd: '/tmp/telemetry-work', project: 'telemetry-work' };
       const post = async (path: string, body: Record<string, unknown>) => {
         const response = await fetch(`http://127.0.0.1:${port}/api/sessions/${path}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, ...body }),
@@ -262,7 +262,7 @@ describe('work-state capture boundary', () => {
         expect(queue).toHaveBeenCalledTimes(1);
         expect(queue.mock.calls[0][1].prompt_number).toBe(1);
         expect(store.db.query('SELECT prompt_number FROM tool_uses WHERE tool_use_id = ?').get('queued-direct-tool')).toEqual({ prompt_number: 1 });
-        expect(rows().some(row => row.properties.captured_tool_count === 1 && row.properties.platform === 'pi')).toBe(true);
+        expect(rows().some(row => row.properties.captured_tool_count === 1 && row.properties.platform === 'opencode')).toBe(true);
       } finally { clock.mockRestore(); }
     });
   });

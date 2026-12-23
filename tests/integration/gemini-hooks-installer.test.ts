@@ -74,20 +74,16 @@ describe('Gemini capture setup', () => {
       command: '"/Users/me/.bun/bin/bun" "/Users/me/.claude/plugins/marketplaces/thedotmack/plugin/scripts/worker-service.cjs" hook gemini-cli observation' };
     const legacyWindows = { name: 'claude-mem', type: 'command', timeout: 10000,
       command: '"C:\\\\Users\\\\me\\\\.bun\\\\bin\\\\bun.exe" "C:\\\\Users\\\\me\\\\plugin\\\\scripts\\\\worker-service.cjs" hook gemini-cli context' };
-    const legacyAntigravity = { name: 'claude-mem', type: 'command', timeout: 10000,
-      command: '"/opt/bun" "/opt/plugin/scripts/worker-service.cjs" hook antigravity-cli session-init' };
     const user = { type: 'command', command: 'echo audit hook gemini-cli observation' };
     writeFileSync(p, JSON.stringify({ hooks: {
       SessionStart: [{ matcher: '*', hooks: [legacyWindows] }],
-      BeforeAgent: [{ matcher: '*', hooks: [legacyAntigravity] }],
       BeforeTool: [{ matcher: '*', hooks: [legacyGemini] }],
       AfterTool: [{ matcher: '*', hooks: [legacyGemini, user] }],
     } }));
     expect(manageGeminiHooks('install', p)).toBe(0);
     const hooks = read(p).hooks;
     const commands = Object.values(hooks).flatMap((rules: any) => rules.flatMap((rule: any) => rule.hooks.map((hook: any) => hook.command)));
-    expect(commands.some((command: string) => / hook (gemini-cli|antigravity-cli) /.test(command) && command !== user.command)).toBe(false);
-    expect(hooks.BeforeTool).toBeUndefined();
+    expect(commands.some((command: string) => / hook gemini-cli /.test(command) && command !== user.command)).toBe(false);
     expect(hooks.AfterTool).toHaveLength(2);
     expect(hooks.AfterTool[0].hooks).toEqual([user]);
     expect(hooks.AfterTool[1].hooks[0].command).toEndWith('hook gemini observation');

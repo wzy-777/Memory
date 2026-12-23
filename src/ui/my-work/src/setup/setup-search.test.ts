@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { jsonTextBytes, keptNoteText, keptNoteTextMaxBytes, noteFor, searchUrl, toMemoryResults, type MemoryResult } from './setup-search.ts'
-import { CONTENT_BODY_MAX_BYTES } from '../../../../shared/cloud-sync-limits.ts'
+import { CONTENT_BODY_MAX_BYTES } from '../../../../shared/canonical-limits.ts'
 
 describe('What\'s next? search', () => {
   it('maps memory and imported prompts into result cards, observations first', () => {
@@ -18,10 +18,10 @@ describe('What\'s next? search', () => {
     ])
     assert.equal(results[2].body, 'make the scan screen show each agent\nand the counts')
   })
-  it('attributes imported prompts to their stored platform, including integrations outside the display table', () => {
-    const platforms = ['cursor', 'hermes', 'local-agent', 'constructor', null]
+  it('attributes imported prompts to their stored platform, falling back to the stored platform name', () => {
+    const platforms = ['cursor', 'local-agent', 'constructor', null]
     const rows = toMemoryResults({ prompts: platforms.map((platform_source, id) => ({ id, prompt_text: 'search me', platform_source })) })
-    assert.deepEqual(rows.map(row => row.agent), ['Cursor', 'Hermes', 'local-agent', 'constructor', 'Claude-Mem'])
+    assert.deepEqual(rows.map(row => row.agent), ['cursor', 'local-agent', 'constructor', 'Claude-Mem'])
   })
   it('asks the worker for JSON, and a kept note is a new memory under the same project', () => {
     assert.equal(searchUrl('ship it'), '/api/search?query=ship+it&format=json&limit=10')

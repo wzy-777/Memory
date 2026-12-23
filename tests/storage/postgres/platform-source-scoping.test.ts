@@ -18,14 +18,14 @@ describe('server-beta Postgres platform source scoping', () => {
 
     const legacy = buildAgentEventIdempotencyKey(base);
     const explicitNull = buildAgentEventIdempotencyKey({ ...base, platformSource: null });
-    const cursor = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Cursor' });
-    const cursorCli = buildAgentEventIdempotencyKey({ ...base, platformSource: 'cursor-cli' });
+    const kimi = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Kimi' });
+    const kimiCli = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Kimi CLI' });
     const codex = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Codex CLI' });
 
     expect(explicitNull).toBe(legacy);
-    expect(cursor).toBe(cursorCli);
-    expect(cursor).not.toBe(codex);
-    expect(cursor).not.toBe(legacy);
+    expect(kimi).toBe(kimiCli);
+    expect(kimi).not.toBe(codex);
+    expect(kimi).not.toBe(legacy);
   });
 
   it('includes normalized platformSource in derived agent event idempotency keys when supplied', () => {
@@ -41,12 +41,12 @@ describe('server-beta Postgres platform source scoping', () => {
 
     const legacy = buildAgentEventIdempotencyKey(base);
     const explicitNull = buildAgentEventIdempotencyKey({ ...base, platformSource: null });
-    const cursor = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Cursor' });
+    const kimi = buildAgentEventIdempotencyKey({ ...base, platformSource: 'Kimi' });
     const codex = buildAgentEventIdempotencyKey({ ...base, platformSource: 'codex' });
 
     expect(explicitNull).toBe(legacy);
-    expect(cursor).not.toBe(codex);
-    expect(cursor).not.toBe(legacy);
+    expect(kimi).not.toBe(codex);
+    expect(kimi).not.toBe(legacy);
   });
 
   it('includes normalized platformSource in external session idempotency keys when supplied', () => {
@@ -57,13 +57,13 @@ describe('server-beta Postgres platform source scoping', () => {
     };
 
     const legacy = buildServerSessionIdempotencyKey(base);
-    const cursor = buildServerSessionIdempotencyKey({ ...base, platformSource: 'Cursor' });
-    const cursorCli = buildServerSessionIdempotencyKey({ ...base, platformSource: 'cursor-cli' });
+    const kimi = buildServerSessionIdempotencyKey({ ...base, platformSource: 'Kimi' });
+    const kimiCli = buildServerSessionIdempotencyKey({ ...base, platformSource: 'Kimi CLI' });
     const codex = buildServerSessionIdempotencyKey({ ...base, platformSource: 'Codex CLI' });
 
-    expect(cursor).toBe(cursorCli);
-    expect(cursor).not.toBe(codex);
-    expect(legacy).not.toBe(cursor);
+    expect(kimi).toBe(kimiCli);
+    expect(kimi).not.toBe(codex);
+    expect(legacy).not.toBe(kimi);
   });
 
 });

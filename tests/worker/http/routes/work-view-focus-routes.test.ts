@@ -5,13 +5,13 @@ import express from 'express';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeTempDir } from '../../../helpers/temp-dir.js';
 import type { Server } from 'node:http';
 import { WorkViewRoutes } from '../../../../src/services/worker/http/routes/WorkViewRoutes.js';
 import { focusChangeVersion } from '../../../../src/shared/focus-change-version.js';
 import { toWorkModel } from '../../../../src/ui/my-work/src/live/to-work-model.ts';
 import { focusAreaRowFields, placementRowFields, subFocusRowFields } from '../../../../src/services/work-view/my-focus.mjs';
 import { SessionStore } from '../../../../src/services/sqlite/SessionStore.js';
-import { SyncApply, type SyncOp } from '../../../../src/services/sync/SyncApply.js';
 
 let directory: string;
 let source: Database;
@@ -79,7 +79,7 @@ afterEach(async () => {
   routes.close();
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   source.close();
-  rmSync(directory, { recursive: true, force: true });
+  await removeTempDir(directory).catch((error) => { if ((error as NodeJS.ErrnoException).code !== 'EBUSY') throw error; });
 });
 
 async function snapshot() { return (await fetch(`${origin}/api/work-view`)).json(); }
@@ -644,52 +644,6 @@ describe('My Focus routes', () => {
     if (!address || typeof address === 'string') throw new Error('No test port');
     origin = `http://127.0.0.1:${address.port}`;
     expect((await saveFocus({ action: 'keep', focusAreaId: 'fa_viewer' })).status).toBe(503);
-  });
-});
-
-describe('My Focus rows pulled through cloud sync', () => {
-  it('shows an area and a placement that SyncApply.applyOps wrote from another device', async () => {
-    const syncDirectory = mkdtempSync(join(tmpdir(), 'work-view-focus-sync-test-'));
-    const databasePath = join(syncDirectory, 'claude-mem.db');
-    const database = new Database(databasePath);
-    const store = new SessionStore(database);
-    // The request on this device: a conversation with a substantive ask.
-    const now = Date.now();
-    database.prepare("INSERT INTO sdk_sessions (content_session_id, memory_session_id, project, platform_source, user_prompt, started_at, started_at_epoch, status) VALUES ('conversation-1', 'memory', 'example-project', 'codex', 'Build a local work viewer', ?, ?, 'active')")
-      .run(new Date(now).toISOString(), now);
-    store.saveUserPrompt('conversation-1', 1, 'Build a local work viewer');
-    const op = (originId: string, fields: Record<string, unknown>, seq: number): SyncOp => ({
-      seq: String(seq), kind: 'work_state', origin_device: 'laptop', origin_id: originId, rev: '1',
-      // The pull side hands apply the stored shape: fields as JSON text (SyncClient localPayload).
-      body: JSON.stringify({ project: 'laptop-home', list_name: 'my-focus', fields: JSON.stringify(fields), created_at: new Date(now).toISOString(), created_at_epoch: now }),
-      server_ts: now,
-    });
-    const result = new SyncApply(database, { deviceId: 'desktop', now: () => now }).applyOps([
-      op('1', focusAreaRowFields({ focusAreaId: 'fa_viewer', name: 'Viewer', goal: null, status: 'kept', priorityRank: 1, ownerRank: null, source: 'seed', mergedInto: null, evidence: null, decidedBy: 'owner' }), 1),
-      op('2', placementRowFields({ anchorConversationKey: CONVERSATION, focusAreaId: 'fa_viewer', placedBy: 'owner' }), 2),
-    ], { epoch: 'epoch-1' });
-    expect(result.applied).toBe(2);
-    const syncRoutes = new WorkViewRoutes({
-      databasePath, reviewPath: join(syncDirectory, 'review.db'), pollIntervalMs: 20, humanCopy: null, ledgerDir: null,
-      getLocalDeviceId: () => 'desktop', homeProject: 'home', rulesFilePath: join(syncDirectory, 'MY-RULES.md'), claudeInstructionsPath: join(syncDirectory, 'claude', 'CLAUDE.md'),
-    });
-    const app = express();
-    app.use(express.json());
-    syncRoutes.setupRoutes(app);
-    let syncServer: Server | null = null;
-    try {
-      await new Promise<void>(resolve => { syncServer = app.listen(0, '127.0.0.1', resolve); });
-      const address = syncServer!.address();
-      if (!address || typeof address === 'string') throw new Error('No test port');
-      const view = await (await fetch(`http://127.0.0.1:${address.port}/api/work-view`)).json();
-      expect(view.focusAreas).toEqual([expect.objectContaining({ focusAreaId: 'fa_viewer', name: 'Viewer', status: 'kept', decidedBy: 'owner' })]);
-      expect(request(view)).toMatchObject({ anchorConversationKey: CONVERSATION, focusAreaId: 'fa_viewer' });
-    } finally {
-      syncRoutes.close();
-      if (syncServer) await new Promise<void>((resolve, reject) => syncServer!.close(error => error ? reject(error) : resolve()));
-      database.close();
-      rmSync(syncDirectory, { recursive: true, force: true });
-    }
   });
 });
 
